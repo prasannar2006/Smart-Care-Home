@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch server.ts",
     "start": "node dist/server.js",
     "build": "tsc -p tsconfig.json",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "tsx prisma/seed.ts",
+    "db:seed": "tsx database/seed.ts",
     "db:studio": "prisma studio"
   },
   "dependencies": {
@@ -30,5 +30,5 @@
     "tsx": "^4.19.3",
     "typescript": "^5.8.2"
   },
-  "prisma": { "seed": "tsx prisma/seed.ts" }
+  "prisma": { "schema": "database/schema.prisma", "seed": "tsx database/seed.ts" }
 }

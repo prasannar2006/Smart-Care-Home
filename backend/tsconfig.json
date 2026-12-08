@@ -10,5 +10,6 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["src/**/*.ts", "prisma/**/*.ts"]
+  "include": ["app.ts", "server.ts", "config/**/*.ts", "database/**/*.ts", "middleware/**/*.ts", "routes/**/*.ts", "services/**/*.ts"],
+  "exclude": ["dist", "node_modules"]
 }

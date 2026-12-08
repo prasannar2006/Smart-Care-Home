@@ -9,12 +9,36 @@ Role-based care-home management system. This increment delivers the admin sign-i
 - PostgreSQL + Prisma ORM
 - JWT sessions, bcrypt password hashing, Zod request validation
 
+## Folder structure
+
+```text
+SmartCareHomeFYP/
+├── backend/
+│   ├── config/          # Environment settings and database client
+│   ├── database/        # Prisma schema, migrations, and sample data
+│   ├── middleware/      # Login and admin access checks
+│   ├── routes/          # Authentication and admin API endpoints
+│   ├── services/        # Shared backend operations such as audit logging
+│   ├── app.ts           # Express app configuration
+│   └── server.ts        # Starts the API server
+├── frontend/
+│   ├── public/          # Public static assets, including the app icon
+│   └── src/
+│       ├── components/  # Reusable form fields and dialogs
+│       ├── services/    # API client
+│       ├── styles/      # App stylesheets
+│       ├── App.tsx      # Admin application and screens
+│       └── main.tsx     # Frontend entry point
+├── docker-compose.yml   # Local PostgreSQL service
+└── package.json         # Workspace commands
+```
+
 ## Start locally
 
 Requirements: Node.js 20+, npm, and Docker Desktop (for the local PostgreSQL service).
 
-1. Copy `.env.example` to `backend/.env`.
-2. Start the database with `docker compose up -d db`.
+1. Copy `backend/.env.example` to `backend/.env`. Replace the example database username and password in both `POSTGRES_USER` / `POSTGRES_PASSWORD` and `DATABASE_URL` with the same values. Generate a private JWT secret with `openssl rand -base64 32`.
+2. Start the database with `docker compose --env-file backend/.env up -d db`.
 3. Install packages from the repository root: `npm install`.
 4. Create the database tables and sample records:
 

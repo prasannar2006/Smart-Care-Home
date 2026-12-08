@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode, type ComponentProps } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Activity as ActivityIcon, ArrowDownToLine, ArrowRight, ArrowUpRight, BedDouble, Bell, CalendarDays,
   Check, ClipboardList, Heart, Home, LogOut, Menu, MoreHorizontal, Plus, Search,
-  ShieldCheck, Sparkles, Users, UserRound, X,
+  ShieldCheck, Sparkles, Users, UserRound,
 } from "lucide-react";
-import { getToken, request, setToken, type Activity, type Dashboard, type Resident, type Room, type User } from "./api";
+import { getToken, request, setToken, type Activity, type Dashboard, type Resident, type Room, type User } from "./services/api";
+import Modal from "./components/Modal";
+import Field from "./components/Field";
 
 type Page = "Overview" | "Residents" | "Team & roles" | "Rooms" | "Reports" | "Audit log";
 const navItems: { label: Page; icon: typeof Home }[] = [
@@ -169,10 +171,5 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
   </form></Modal>;
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => { const listener = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", listener); return () => window.removeEventListener("keydown", listener); }, [onClose]);
-  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="modal-card" role="dialog" aria-modal="true" aria-label={title}><div className="modal-head"><div><div className="eyebrow">SMART CARE HOME</div><h2>{title}</h2></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>{children}</section></div>;
-}
-function Field({ label, ...props }: { label: string } & ComponentProps<"input">) { return <label className="field"><span>{label}</span><input {...props} /></label>; }
 function csvDownload(filename: string, content: string) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" })); a.download = filename; a.click(); URL.revokeObjectURL(a.href); }
 function errorText(error: unknown) { return error instanceof Error ? error.message : "Something went wrong."; }

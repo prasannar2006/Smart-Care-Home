@@ -7,6 +7,8 @@ import {
 import { getToken, request, setToken, type Activity, type Dashboard, type Resident, type Room, type User } from "./services/api";
 import Modal from "./components/Modal";
 import Field from "./components/Field";
+import DoctorDashboard from "./pages/DoctorDashboard";
+import NursingManagerDashboard from "./pages/NursingManagerDashboard";
 
 type Page = "Overview" | "Residents" | "Team & roles" | "Rooms" | "Reports" | "Audit log";
 const navItems: { label: Page; icon: typeof Home }[] = [
@@ -33,6 +35,9 @@ export default function App() {
 
   if (booting) return <div className="boot"><span className="brand-mark"><Heart size={15} /></span><span>Opening your workspace…</span></div>;
   if (!user) return <Login onLogin={setUser} />;
+  if (user.role === "DOCTOR") return <DoctorDashboard user={user} onLogout={logout} />;
+  if (user.role === "NURSE") return <NursingManagerDashboard user={user} onLogout={logout} />;
+  if (user.role === "FAMILY") return <div className="empty-state"><span className="brand-mark"><Heart size={15} /></span><h2>Family access is in the mobile app</h2><p>This website is for the Admin, Doctor, and Nursing Manager workspaces.</p><button className="primary-button" onClick={logout}>Sign out</button></div>;
   return <div className="app-shell">
     <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
       <div className="brand"><span className="brand-mark"><Heart size={15} fill="currentColor" /></span><span>Smart Care Home</span><span className="brand-admin">ADMIN</span></div>
@@ -54,6 +59,7 @@ export default function App() {
 }
 
 function Login({ onLogin }: { onLogin: (user: User) => void }) {
+  const [role, setRole] = useState<User["role"]>("ADMIN");
   const [email, setEmail] = useState("admin@smartcarehome.local");
   const [password, setPassword] = useState("ChangeMe123!");
   const [show, setShow] = useState(false);
@@ -62,13 +68,13 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
     try {
-      const result = await request<{ token: string; user: User }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password, role: "ADMIN" }) });
+      const result = await request<{ token: string; user: User }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password, role }) });
       setToken(result.token); onLogin(result.user);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to sign in."); } finally { setBusy(false); }
   }
   return <div className="login-page">
     <section className="login-story"><div className="login-brand"><span className="brand-mark"><Heart size={15} fill="currentColor" /></span>Smart Care Home</div><div className="story-copy"><div className="eyebrow light">BUILT AROUND PEOPLE</div><h1>More time for<br />what matters.</h1><p>One place for your team, your residents<br className="desktop-only" /> and the people who care about them.</p><div className="story-card"><div className="eyebrow light">CARE, CONNECTED.</div><h2>A little closer.<br />A lot more connected.</h2><div className="story-foot"><Sparkles size={13} /> Thoughtful tools for everyday care.</div></div></div><div className="story-bottom">Care with confidence. Every day.<br /><span>LAKSHMI, NEPAL</span></div></section>
-    <section className="login-form-wrap"><form className="login-form" onSubmit={submit}><div className="eyebrow">YOUR CARE WORKSPACE</div><h2>Welcome back</h2><p className="login-subtitle">Sign in to your Smart Care Home workspace.</p><label className="form-label">I’m signing in as</label><div className="role-tabs"><button type="button" className="selected">Admin</button><button type="button" disabled title="Available in a later project increment">Doctor</button><button type="button" disabled title="Available in a later project increment">Nursing manager</button></div><label className="form-label" htmlFor="login-email">Email address</label><div className="input-wrap"><span className="input-icon">✉</span><input id="login-email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Your work email" /></div><div className="password-label"><label className="form-label" htmlFor="login-password">Password</label><button type="button" className="link-button" onClick={() => setError("Ask your system administrator to reset your password.")}>Forgot password?</button></div><div className="input-wrap"><span className="input-icon">♙</span><input id="login-password" type={show ? "text" : "password"} autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" /><button type="button" className="password-toggle" aria-label={show ? "Hide password" : "Show password"} onClick={() => setShow(v => !v)}>{show ? "◉" : "◎"}</button></div>{error && <div className="form-error" role="alert">{error}</div>}<button className="primary-button login-submit" disabled={busy}>{busy ? "Signing in…" : "Sign in as Admin"}<ArrowRight size={15} /></button><div className="secure-note"><ShieldCheck size={13} /> Secure access. Your data opens the right workspace.</div><div className="login-help">Need access? Contact your care home administrator.</div></form></section>
+    <section className="login-form-wrap"><form className="login-form" onSubmit={submit}><div className="eyebrow">YOUR CARE WORKSPACE</div><h2>Welcome back</h2><p className="login-subtitle">Sign in to your Smart Care Home workspace.</p><label className="form-label">I’m signing in as</label><div className="role-tabs"><button type="button" className={role === "ADMIN" ? "selected" : ""} onClick={() => { setRole("ADMIN"); setEmail("admin@smartcarehome.local"); setError(""); }}>Admin</button><button type="button" className={role === "DOCTOR" ? "selected" : ""} onClick={() => { setRole("DOCTOR"); setEmail("arun.shrestha@smartcarehome.local"); setError(""); }}>Doctor</button><button type="button" className={role === "NURSE" ? "selected" : ""} onClick={() => { setRole("NURSE"); setEmail("sita.gurung@smartcarehome.local"); setError(""); }}>Nursing manager</button></div><label className="form-label" htmlFor="login-email">Email address</label><div className="input-wrap"><span className="input-icon">✉</span><input id="login-email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Your work email" /></div><div className="password-label"><label className="form-label" htmlFor="login-password">Password</label><button type="button" className="link-button" onClick={() => setError("Ask your system administrator to reset your password.")}>Forgot password?</button></div><div className="input-wrap"><span className="input-icon">♙</span><input id="login-password" type={show ? "text" : "password"} autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" /><button type="button" className="password-toggle" aria-label={show ? "Hide password" : "Show password"} onClick={() => setShow(v => !v)}>{show ? "◉" : "◎"}</button></div>{error && <div className="form-error" role="alert">{error}</div>}<button className="primary-button login-submit" disabled={busy}>{busy ? "Signing in…" : `Sign in as ${role === "NURSE" ? "Nursing manager" : role === "DOCTOR" ? "Doctor" : "Admin"}`}<ArrowRight size={15} /></button><div className="secure-note"><ShieldCheck size={13} /> Secure access. Your data opens the right workspace.</div><div className="login-help">Need access? Contact your care home administrator.</div></form></section>
   </div>;
 }
 

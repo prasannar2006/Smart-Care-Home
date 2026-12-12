@@ -25,4 +25,9 @@ export const requireAdmin: RequestHandler = (req, res, next) => {
   next();
 };
 
+export const requireRole = (...roles: Role[]): RequestHandler => (req, res, next) => {
+  if (!roles.includes((req as AuthRequest).user?.role as Role)) return res.status(403).json({ error: "Your account does not have access to this workspace." });
+  next();
+};
+
 export const adminAccess: RequestHandler[] = [authenticate, requireAdmin];

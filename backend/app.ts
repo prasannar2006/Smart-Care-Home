@@ -4,6 +4,8 @@ import { z } from "zod";
 import { clientOrigin } from "./config/env";
 import authRoutes from "./routes/auth.routes";
 import adminRoutes from "./routes/admin.routes";
+import doctorRoutes from "./routes/doctor.routes";
+import nursingRoutes from "./routes/nursing.routes";
 
 const app = express();
 
@@ -13,6 +15,8 @@ app.use(express.json({ limit: "1mb" }));
 app.get("/api/health", (_req, res) => res.json({ status: "ok", service: "smart-care-home-api" }));
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/doctor", doctorRoutes);
+app.use("/api/nursing", nursingRoutes);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error(error);

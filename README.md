@@ -1,6 +1,6 @@
 # Smart Care Home
 
-Role-based care-home management system. This increment delivers the admin sign-in, protected admin dashboard, and working user, resident, room, overview, and audit-log APIs.
+Role-based care-home management system. The current web increment includes Admin, Doctor, and Nursing Manager workspaces. Resident and family experiences are planned for the mobile app.
 
 ## Stack
 
@@ -16,18 +16,19 @@ SmartCareHomeFYP/
 ├── backend/
 │   ├── config/          # Environment settings and database client
 │   ├── database/        # Prisma schema, migrations, and sample data
-│   ├── middleware/      # Login and admin access checks
-│   ├── routes/          # Authentication and admin API endpoints
+│   ├── middleware/      # Login, role, and access checks
+│   ├── routes/          # Authentication, admin, doctor, and nursing APIs
 │   ├── services/        # Shared backend operations such as audit logging
 │   ├── app.ts           # Express app configuration
 │   └── server.ts        # Starts the API server
 ├── frontend/
 │   ├── public/          # Public static assets, including the app icon
 │   └── src/
-│       ├── components/  # Reusable form fields and dialogs
+│       ├── components/  # Shared shells, form fields, and dialogs
+│       ├── pages/       # Doctor and Nursing Manager dashboards
 │       ├── services/    # API client
 │       ├── styles/      # App stylesheets
-│       ├── App.tsx      # Admin application and screens
+│       ├── App.tsx      # Login and Admin application
 │       └── main.tsx     # Frontend entry point
 ├── docker-compose.yml   # Local PostgreSQL service
 └── package.json         # Workspace commands
@@ -53,11 +54,18 @@ Requirements: Node.js 20+, npm, and Docker Desktop (for the local PostgreSQL ser
 
 To inspect the PostgreSQL tables and records in a browser, run `npm run db:studio` in another terminal and open <http://localhost:5555>.
 
-Seeded local administrator: `admin@smartcarehome.local` / `ChangeMe123!`. Change this password before using any shared or deployed environment. All seed data is fictional.
+Seeded local accounts (the seed assigns the same initial password to all):
 
-After signing in, choose **Change password** under your name at the bottom of the sidebar. Enter the current password and a new password of at least 8 characters. The seed command only creates the initial admin; running it again does not reset an existing password.
+- Admin: `admin@smartcarehome.local`
+- Doctor: `arun.shrestha@smartcarehome.local`
+- Nursing Manager: `sita.gurung@smartcarehome.local`
+- Initial password: `ChangeMe123!`
 
-## Admin increment
+Change these passwords before any shared or deployed use. All seed data is fictional. If the seed has already been run, run `npm run db:seed` to add the sample role assignments and dashboard tasks; existing account passwords are not reset.
+
+After signing in, choose **Change password** under your name at the bottom of the sidebar. Enter the current password and a new password of at least 8 characters. Running the seed again adds missing demo records but does not reset existing account passwords.
+
+## Current web increment
 
 - Admin login and authenticated session restoration
 - Overview metrics, resident attention list, activity, and quick links
@@ -65,12 +73,14 @@ After signing in, choose **Change password** under your name at the bottom of th
 - Staff account create, edit, role assignment, and activate/deactivate
 - Room create, edit, and delete (occupied rooms are protected)
 - Audit trail for administrative changes
-- Server-side admin-only access control on protected routes
+- Doctor dashboard: assigned residents, appointments, clinical reviews, and care-plan review queue
+- Nursing Manager dashboard: shift overview, assigned care tasks, residents, team, and handover
+- Role-protected API endpoints for doctors and nursing staff; dashboard task completion is saved and audited
 
-The project proposal describes the complete later system as well; doctor, nurse, resident, and family portals plus clinical workflows are intentionally outside this admin increment.
+Doctor accounts use the `DOCTOR` role; Nursing Manager accounts use the existing `NURSE` role. Admins can create additional staff accounts under **Team & roles**. Family and resident workflows remain in the planned mobile app scope.
 
 ## API
 
-The API runs on port 4000. Login is `POST /api/auth/login`; protected admin endpoints are under `/api/admin`. The frontend sends the JWT as a bearer token. `GET /api/health` reports API availability.
+The API runs on port 4000. Login is `POST /api/auth/login`; protected endpoints are under `/api/admin`, `/api/doctor`, and `/api/nursing`. The frontend sends the JWT as a bearer token. `GET /api/health` reports API availability.
 
 This is an academic prototype. Do not enter real resident/medical data or expose it to the public internet. Configure a strong `JWT_SECRET`, HTTPS, backups, and deployment-specific secrets before any shared deployment.

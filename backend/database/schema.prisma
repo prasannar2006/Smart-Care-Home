@@ -24,6 +24,20 @@ enum ResidentStatus {
   INACTIVE
 }
 
+enum CareTaskType {
+  APPOINTMENT
+  CLINICAL_REVIEW
+  CARE_PLAN_REVIEW
+  CARE_TASK
+  HANDOVER
+}
+
+enum CareTaskStatus {
+  UPCOMING
+  IN_PROGRESS
+  COMPLETED
+}
+
 model User {
   id           String        @id @default(cuid())
   name         String
@@ -34,6 +48,8 @@ model User {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   auditEntries AuditLog[]    @relation("AuditActor")
+  residentAssignments ResidentAssignment[]
+  assignedCareTasks   CareTask[] @relation("CareTaskAssignee")
 }
 
 model Resident {
@@ -51,6 +67,8 @@ model Resident {
   admissionDate  DateTime       @default(now())
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
+  careTeam       ResidentAssignment[]
+  careTasks      CareTask[]
 
   @@index([lastName, firstName])
 }
@@ -77,4 +95,36 @@ model AuditLog {
 
   @@index([createdAt])
   @@index([entity, entityId])
+}
+
+model ResidentAssignment {
+  id         String   @id @default(cuid())
+  residentId String
+  userId     String
+  assignedAt DateTime @default(now())
+  resident   Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([residentId, userId])
+  @@index([userId])
+}
+
+model CareTask {
+  id           String         @id @default(cuid())
+  type         CareTaskType
+  title        String
+  details      String?
+  status       CareTaskStatus @default(UPCOMING)
+  dueAt        DateTime?
+  shift        String?
+  residentId   String?
+  assignedToId String?
+  resident     Resident?      @relation(fields: [residentId], references: [id], onDelete: SetNull)
+  assignedTo   User?          @relation("CareTaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([type, status, dueAt])
+  @@index([assignedToId])
+  @@index([residentId])
 }

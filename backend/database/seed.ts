@@ -1,4 +1,4 @@
-import { PrismaClient, Role } from "@prisma/client";
+import { CareTaskStatus, CareTaskType, PrismaClient, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -50,6 +50,51 @@ async function main() {
       where: { id: `seed-${resident.firstName.toLowerCase().replaceAll(" ", "-")}` },
       update: {},
       create: { id: `seed-${resident.firstName.toLowerCase().replaceAll(" ", "-")}`, ...resident },
+    });
+  }
+
+  const doctor = await prisma.user.findUniqueOrThrow({ where: { email: "arun.shrestha@smartcarehome.local" } });
+  const nurseManager = await prisma.user.findUniqueOrThrow({ where: { email: "sita.gurung@smartcarehome.local" } });
+  const seededResidents = await prisma.resident.findMany({ where: { id: { startsWith: "seed-" } } });
+  const kamala = seededResidents.find(resident => resident.firstName === "Kamala")!;
+  const hari = seededResidents.find(resident => resident.firstName === "Hari Prasad")!;
+  const laxmi = seededResidents.find(resident => resident.firstName === "Laxmi")!;
+
+  for (const resident of [kamala, hari, laxmi]) {
+    await prisma.residentAssignment.upsert({
+      where: { residentId_userId: { residentId: resident.id, userId: doctor.id } },
+      update: {},
+      create: { residentId: resident.id, userId: doctor.id },
+    });
+  }
+  for (const resident of seededResidents) {
+    await prisma.residentAssignment.upsert({
+      where: { residentId_userId: { residentId: resident.id, userId: nurseManager.id } },
+      update: {},
+      create: { residentId: resident.id, userId: nurseManager.id },
+    });
+  }
+
+  const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+  const atSevenPm = new Date();
+  atSevenPm.setHours(19, 0, 0, 0);
+  if (atSevenPm.getTime() < Date.now()) atSevenPm.setDate(atSevenPm.getDate() + 1);
+  const tasks = [
+    { id: "seed-appointment-kamala", type: CareTaskType.APPOINTMENT, title: "Morning wellbeing review", details: "Routine review and discuss this week’s care plan.", residentId: kamala.id, assignedToId: doctor.id, dueAt: inMinutes(45), shift: "Today" },
+    { id: "seed-appointment-hari", type: CareTaskType.APPOINTMENT, title: "Follow-up consultation", details: "Review recent observations with the resident.", residentId: hari.id, assignedToId: doctor.id, dueAt: inMinutes(105), shift: "Today" },
+    { id: "seed-appointment-laxmi", type: CareTaskType.APPOINTMENT, title: "Care plan check-in", details: "Confirm current goals and record any updates.", residentId: laxmi.id, assignedToId: doctor.id, dueAt: inMinutes(190), shift: "Today" },
+    { id: "seed-review-hari", type: CareTaskType.CLINICAL_REVIEW, title: "Review recent observations", details: "Review the latest notes and observations for follow-up.", residentId: hari.id, assignedToId: doctor.id, dueAt: inMinutes(70), shift: "Today" },
+    { id: "seed-care-plan-kamala", type: CareTaskType.CARE_PLAN_REVIEW, title: "Care plan review", details: "Review the current goals and update the plan if needed.", residentId: kamala.id, assignedToId: doctor.id, dueAt: inMinutes(240), shift: "Today" },
+    { id: "seed-task-medication", type: CareTaskType.CARE_TASK, title: "Morning medication round", details: "Confirm and record scheduled medication administration.", residentId: kamala.id, assignedToId: nurseManager.id, dueAt: inMinutes(20), shift: "Day shift" },
+    { id: "seed-task-vitals", type: CareTaskType.CARE_TASK, title: "Record morning observations", details: "Record the scheduled vital-sign observations.", residentId: hari.id, assignedToId: nurseManager.id, dueAt: inMinutes(55), shift: "Day shift" },
+    { id: "seed-task-family", type: CareTaskType.CARE_TASK, title: "Prepare family update", details: "Check the approved update before it is shared.", residentId: laxmi.id, assignedToId: nurseManager.id, dueAt: inMinutes(140), shift: "Day shift" },
+    { id: "seed-handover", type: CareTaskType.HANDOVER, title: "Evening handover", details: "Prepare key resident updates for the incoming team.", residentId: null, assignedToId: nurseManager.id, dueAt: atSevenPm, shift: "Day → evening" },
+  ];
+  for (const task of tasks) {
+    await prisma.careTask.upsert({
+      where: { id: task.id },
+      update: {},
+      create: { ...task, status: CareTaskStatus.UPCOMING },
     });
   }
 

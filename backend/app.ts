@@ -9,7 +9,7 @@ import nursingRoutes from "./routes/nursing.routes";
 
 const app = express();
 
-app.use(cors({ origin: clientOrigin }));
+app.use(cors({ origin: [clientOrigin, "http://localhost:8081", "http://127.0.0.1:8081"] }));
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/health", (_req, res) => res.json({ status: "ok", service: "smart-care-home-api" }));

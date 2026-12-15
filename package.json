@@ -8,6 +8,7 @@
     "dev:backend": "npm --workspace backend run dev",
     "dev:frontend": "npm --workspace frontend run dev",
     "dev:mobile": "npm --prefix mobile run start",
+    "dev:mobile:web": "npm --prefix mobile run web",
     "db:generate": "npm --workspace backend run db:generate",
     "db:migrate": "npm --workspace backend run db:migrate -- --name init",
     "db:seed": "npm --workspace backend run db:seed",

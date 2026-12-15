@@ -67,6 +67,10 @@ npm run dev:mobile
 
 Press `a` to open an Android emulator or `i` to open an iOS simulator. To use Expo Go on a physical phone, copy `mobile/.env.example` to `mobile/.env`, replace the example host with your computer's LAN IP, keep the phone and computer on the same Wi-Fi network, and scan the QR code Expo displays.
 
+You can also preview in a browser with `npm run dev:mobile:web` or press `w` in the Expo terminal. The browser preview stores its session token in browser storage; iOS and Android store it in device secure storage.
+
+On a physical iPhone, sign in to the same free Expo account in Expo Go and in the Expo CLI. In a terminal, run `cd mobile && npx expo login`; in Expo Go, sign in from the account screen and reload the project. This sign-in requirement applies to physical iOS devices using Expo Go; Android devices and simulators are not affected.
+
 The seed data includes a resident demo account: `kamala.sharma@resident.smartcarehome.local` with initial password `ChangeMe123!`. Running `npm run db:migrate`, `npm run db:generate`, and `npm run db:seed` prepares the resident profile and a sample appointment. Existing passwords are not reset by reseeding.
 
 Resident accounts can see their own room and appointments, request help with an optional note, see an open request, and cancel a request before the care team acknowledges it. Nurses can list and update help requests through `/api/nursing/assistance-requests`. The app does not yet include family access or medical records.

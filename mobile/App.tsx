@@ -39,6 +39,19 @@ const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? Platform.select({ android: '
 const TOKEN_KEY = 'smartcare-resident-token';
 const COLORS = { ink: '#193c35', green: '#1e6a5c', deep: '#173f37', muted: '#74847c', paper: '#f8f8f2', white: '#ffffff', line: '#e7ebe3', pale: '#eaf1e7', amber: '#f4e9c7', red: '#9b5145' };
 
+async function readToken() {
+  if (Platform.OS === 'web') return typeof localStorage === 'undefined' ? null : localStorage.getItem(TOKEN_KEY);
+  return SecureStore.getItemAsync(TOKEN_KEY);
+}
+async function writeToken(token: string) {
+  if (Platform.OS === 'web') { localStorage.setItem(TOKEN_KEY, token); return; }
+  await SecureStore.setItemAsync(TOKEN_KEY, token);
+}
+async function removeToken() {
+  if (Platform.OS === 'web') { localStorage.removeItem(TOKEN_KEY); return; }
+  await SecureStore.deleteItemAsync(TOKEN_KEY);
+}
+
 async function api<T>(path: string, token?: string, method = 'GET', data?: unknown): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     method,
@@ -70,13 +83,13 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
-    SecureStore.getItemAsync(TOKEN_KEY).then(async saved => {
+    readToken().then(async saved => {
       if (!saved) return;
       try {
         const data = await api<ResidentDashboard>('/resident/dashboard', saved);
         if (mounted) { setToken(saved); setDashboard(data); }
       } catch {
-        await SecureStore.deleteItemAsync(TOKEN_KEY);
+        await removeToken();
       }
     }).catch(() => undefined).finally(() => { if (mounted) setStarting(false); });
     return () => { mounted = false; };
@@ -88,7 +101,7 @@ export default function App() {
     setError(''); setNotice(''); setBusy(true);
     try {
       const result = await api<{ token: string }>('/auth/login', undefined, 'POST', { email: email.trim(), password, role: 'RESIDENT' });
-      await SecureStore.setItemAsync(TOKEN_KEY, result.token);
+      await writeToken(result.token);
       setToken(result.token); setPassword('');
       await loadDashboard(result.token);
     } catch (e) { setError(messageOf(e)); }
@@ -125,7 +138,7 @@ export default function App() {
   }
 
   async function signOut() {
-    await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
+    await removeToken().catch(() => undefined);
     setToken(null); setDashboard(null); setTab('Home'); setError(''); setNotice('');
   }
 

@@ -1,10 +1,11 @@
 # Smart Care Home
 
-Role-based care-home management system. This increment delivers the admin sign-in, protected admin dashboard, and working user, resident, room, overview, and audit-log APIs.
+Role-based care-home management system. The web application provides the Admin dashboard, and the new React Native mobile app starts the Resident experience.
 
 ## Stack
 
 - React + TypeScript + Vite frontend
+- React Native + Expo mobile app
 - Node.js + Express + TypeScript REST API
 - PostgreSQL + Prisma ORM
 - JWT sessions, bcrypt password hashing, Zod request validation
@@ -29,13 +30,14 @@ SmartCareHomeFYP/
 │       ├── styles/      # App stylesheets
 │       ├── App.tsx      # Admin application and screens
 │       └── main.tsx     # Frontend entry point
+├── mobile/              # Expo React Native app for residents
 ├── docker-compose.yml   # Local PostgreSQL service
 └── package.json         # Workspace commands
 ```
 
 ## Start locally
 
-Requirements: Node.js 20+, npm, and Docker Desktop (for the local PostgreSQL service).
+Requirements: Node.js LTS, npm, and Docker Desktop (for the local PostgreSQL service). The Expo SDK used by the mobile app requires Node.js 22.13 or newer.
 
 1. Copy `backend/.env.example` to `backend/.env`. Replace the example database username and password in both `POSTGRES_USER` / `POSTGRES_PASSWORD` and `DATABASE_URL` with the same values. Generate a private JWT secret with `openssl rand -base64 32`.
 2. Start the database with `docker compose --env-file backend/.env up -d db`.
@@ -53,6 +55,22 @@ Requirements: Node.js 20+, npm, and Docker Desktop (for the local PostgreSQL ser
 
 To inspect the PostgreSQL tables and records in a browser, run `npm run db:studio` in another terminal and open <http://localhost:5555>.
 
+## Resident mobile app
+
+The mobile app provides a resident sign-in, room card, upcoming appointments and one-tap assistance requests. It stores the login token in the device's secure storage. Resident API requests are scoped to the signed-in resident account.
+
+Start the backend first with `npm run dev:backend`. In another terminal, start Expo from the repository root:
+
+```sh
+npm run dev:mobile
+```
+
+Press `a` to open an Android emulator or `i` to open an iOS simulator. To use Expo Go on a physical phone, copy `mobile/.env.example` to `mobile/.env`, replace the example host with your computer's LAN IP, keep the phone and computer on the same Wi-Fi network, and scan the QR code Expo displays.
+
+The seed data includes a resident demo account: `kamala.sharma@resident.smartcarehome.local` with initial password `ChangeMe123!`. Running `npm run db:migrate`, `npm run db:generate`, and `npm run db:seed` prepares the resident profile and a sample appointment. Existing passwords are not reset by reseeding.
+
+Resident accounts can see their own room and appointments, request help with an optional note, see an open request, and cancel a request before the care team acknowledges it. Nurses can list and update help requests through `/api/nursing/assistance-requests`. The app does not yet include family access or medical records.
+
 Seeded local administrator: `admin@smartcarehome.local` / `ChangeMe123!`. Change this password before using any shared or deployed environment. All seed data is fictional.
 
 After signing in, choose **Change password** under your name at the bottom of the sidebar. Enter the current password and a new password of at least 8 characters. The seed command only creates the initial admin; running it again does not reset an existing password.
@@ -67,10 +85,10 @@ After signing in, choose **Change password** under your name at the bottom of th
 - Audit trail for administrative changes
 - Server-side admin-only access control on protected routes
 
-The project proposal describes the complete later system as well; doctor, nurse, resident, and family portals plus clinical workflows are intentionally outside this admin increment.
+The project proposal describes later healthcare and family communication increments; this first mobile slice implements the Resident dashboard and assistance request.
 
 ## API
 
-The API runs on port 4000. Login is `POST /api/auth/login`; protected admin endpoints are under `/api/admin`. The frontend sends the JWT as a bearer token. `GET /api/health` reports API availability.
+The API runs on port 4000. Login is `POST /api/auth/login`; protected admin endpoints are under `/api/admin`, and resident mobile endpoints are under `/api/resident`. The clients send JWTs as bearer tokens. `GET /api/health` reports API availability.
 
 This is an academic prototype. Do not enter real resident/medical data or expose it to the public internet. Configure a strong `JWT_SECRET`, HTTPS, backups, and deployment-specific secrets before any shared deployment.

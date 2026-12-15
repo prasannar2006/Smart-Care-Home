@@ -1,4 +1,4 @@
-export type User = { id: string; name: string; email: string; role: "ADMIN" | "DOCTOR" | "NURSE" | "FAMILY"; status?: "ACTIVE" | "INACTIVE"; createdAt?: string };
+export type User = { id: string; name: string; email: string; role: "ADMIN" | "DOCTOR" | "NURSE" | "FAMILY" | "RESIDENT"; status?: "ACTIVE" | "INACTIVE"; createdAt?: string };
 export type Room = { id: string; number: string; wing: string; capacity: number; occupied?: number; residents?: Resident[] };
 export type Resident = { id: string; firstName: string; lastName: string; email: string | null; phone: string | null; dateOfBirth: string | null; gender: string | null; status: "ACTIVE" | "INACTIVE"; careNote: string | null; roomId: string | null; room?: Pick<Room, "id" | "number" | "wing"> | null; admissionDate?: string };
 export type Activity = { id: string; action: string; entity: string; summary: string; createdAt: string; actor?: { name: string } | null };

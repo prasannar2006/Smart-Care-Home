@@ -84,7 +84,7 @@ router.delete("/residents/:id", ...adminAccess, asyncRoute(async (req, res) => {
 router.get("/users", ...adminAccess, asyncRoute(async (req, res) => {
   const q = String(req.query.q ?? "").trim();
   const users = await prisma.user.findMany({
-    where: { role: { not: Role.ADMIN }, ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }] } : {}) },
+    where: { role: { notIn: [Role.ADMIN, Role.RESIDENT] }, ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }] } : {}) },
     select: { id: true, name: true, email: true, role: true, status: true, createdAt: true }, orderBy: { name: "asc" },
   });
   return res.json({ users });

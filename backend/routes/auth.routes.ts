@@ -20,7 +20,7 @@ router.post("/login", asyncRoute(async (req, res) => {
     return fail(res, 401, "Email or password is incorrect.");
   }
   if (input.data.role && input.data.role !== user.role) return fail(res, 403, "This account does not have that role.");
-  if (user.role !== Role.ADMIN) return fail(res, 403, "This sign-in is for administrators. Use your role's workspace.");
+  if (user.role !== Role.ADMIN && user.role !== Role.RESIDENT) return fail(res, 403, "This account uses a different role workspace.");
   const claims: Claims = { sub: user.id, role: user.role, name: user.name, email: user.email };
   await writeAudit(user.id, "LOGIN", "Session", null, `${user.name} signed in.`);
   return res.json({ token: signToken(claims), user: { id: user.id, name: user.name, email: user.email, role: user.role } });

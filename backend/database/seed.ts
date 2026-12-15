@@ -29,6 +29,17 @@ async function main() {
     });
   }
 
+  const residentAccount = await prisma.user.upsert({
+    where: { email: "kamala.sharma@resident.smartcarehome.local" },
+    update: {},
+    create: {
+      name: "Kamala Sharma",
+      email: "kamala.sharma@resident.smartcarehome.local",
+      passwordHash,
+      role: Role.RESIDENT,
+    },
+  });
+
   const rooms = [
     { number: "A-101", wing: "Garden wing", capacity: 2 },
     { number: "A-102", wing: "Garden wing", capacity: 2 },
@@ -40,7 +51,7 @@ async function main() {
   const roomA = await prisma.room.findUniqueOrThrow({ where: { number: "A-101" } });
   const roomB = await prisma.room.findUniqueOrThrow({ where: { number: "B-204" } });
   const residents = [
-    { firstName: "Kamala", lastName: "Sharma", roomId: roomA.id, careNote: "Routine review due this week." },
+    { firstName: "Kamala", lastName: "Sharma", email: residentAccount.email, roomId: roomA.id, careNote: "Routine review due this week." },
     { firstName: "Hari Prasad", lastName: "Adhikari", roomId: roomB.id, careNote: "Family visit expected Friday." },
     { firstName: "Laxmi", lastName: "Karki", roomId: roomA.id, careNote: "Settling in well." },
     { firstName: "Bikash", lastName: "Kandel", roomId: null, careNote: "Room allocation required." },
@@ -52,6 +63,23 @@ async function main() {
       create: { id: `seed-${resident.firstName.toLowerCase().replaceAll(" ", "-")}`, ...resident },
     });
   }
+
+  const kamala = await prisma.resident.findUniqueOrThrow({ where: { id: "seed-kamala" } });
+  await prisma.resident.update({ where: { id: kamala.id }, data: { userId: residentAccount.id } });
+
+  const appointmentAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  await prisma.residentAppointment.upsert({
+    where: { id: "seed-kamala-appointment" },
+    update: {},
+    create: {
+      id: "seed-kamala-appointment",
+      residentId: kamala.id,
+      title: "Wellbeing check-in",
+      details: "A member of your care team will meet with you.",
+      location: "Care home",
+      startsAt: appointmentAt,
+    },
+  });
 
   if (!(await prisma.auditLog.count())) {
     await prisma.auditLog.create({

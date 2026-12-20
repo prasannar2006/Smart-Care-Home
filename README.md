@@ -1,6 +1,6 @@
 # Smart Care Home
 
-Role-based care-home management system. The web application provides the Admin dashboard, and the new React Native mobile app starts the Resident experience.
+Role-based care-home management system. The website provides Admin, Doctor and Nursing Manager dashboards. The React Native app provides the Resident experience.
 
 ## Stack
 
@@ -50,8 +50,8 @@ Requirements: Node.js LTS, npm, and Docker Desktop (for the local PostgreSQL ser
    npm run db:seed
    ```
 
-5. Start the API and frontend with `npm run dev`.
-6. Open <http://localhost:5173>.
+5. Start everything together with `npm run dev:all`. This starts the API, website and Expo Metro. Open <http://localhost:5173> for the website and <http://localhost:8081> for the mobile web preview. Expo also displays a QR code for a phone.
+6. Alternatively, run `npm run dev` for the API and website, then `npm run dev:mobile` in a second terminal for interactive Expo controls. Stop any earlier copies first to avoid port conflicts.
 
 To inspect the PostgreSQL tables and records in a browser, run `npm run db:studio` in another terminal and open <http://localhost:5555>.
 
@@ -88,6 +88,8 @@ After signing in, choose **Change password** under your name at the bottom of th
 - Room create, edit, and delete (occupied rooms are protected)
 - Audit trail for administrative changes
 - Server-side admin-only access control on protected routes
+
+The website uses the role selected on the sign-in page. The seeded doctor is `arun.shrestha@smartcarehome.local` and the nursing manager is `sita.gurung@smartcarehome.local`. Both use the initial password `ChangeMe123!`. Running `npm run db:seed` adds missing demo assignments and tasks without resetting existing passwords.
 
 The project proposal describes later healthcare and family communication increments; this first mobile slice implements the Resident dashboard and assistance request.
 

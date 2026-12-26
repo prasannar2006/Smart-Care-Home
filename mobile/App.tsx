@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import CareUpdates, { type CareEntry } from './CareUpdates';
 
 type Appointment = {
   id: string;
@@ -33,7 +34,7 @@ type ResidentDashboard = {
   appointments: Appointment[];
   assistanceRequests: AssistanceRequest[];
 };
-type Tab = 'Home' | 'Appointments' | 'Help';
+type Tab = 'Home' | 'Appointments' | 'Updates' | 'Help';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? Platform.select({ android: 'http://10.0.2.2:4000/api', default: 'http://localhost:4000/api' })!;
 const TOKEN_KEY = 'smartcare-resident-token';
@@ -94,6 +95,8 @@ export default function App() {
     }).catch(() => undefined).finally(() => { if (mounted) setStarting(false); });
     return () => { mounted = false; };
   }, []);
+
+  const loadCareUpdates = useCallback(() => api<{ entries: CareEntry[] }>('/resident/care-observations', token ?? undefined), [token]);
 
   const openRequest = useMemo(() => dashboard?.assistanceRequests.find(item => item.status === 'OPEN' || item.status === 'ACKNOWLEDGED') ?? null, [dashboard]);
 
@@ -156,7 +159,7 @@ export default function App() {
       </View>
       {error ? <Notice text={error} type="error" /> : null}
       {notice ? <Notice text={notice} type="success" /> : null}
-      <ScrollView
+      {tab === 'Updates' ? <CareUpdates load={loadCareUpdates} /> : <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={COLORS.green} />}
@@ -211,10 +214,10 @@ export default function App() {
             <Text style={styles.helpFootnote}>For emergencies, use your care home’s emergency procedure or call for immediate help.</Text>
           </View>}
         </>}
-      </ScrollView>
+      </ScrollView>}
       <View style={styles.tabBar}>
-        {(['Home', 'Appointments', 'Help'] as Tab[]).map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: tab === item }} onPress={() => { setTab(item); setError(''); setNotice(''); }} style={styles.tabButton}>
-          <Text style={[styles.tabIcon, tab === item && styles.tabIconActive]}>{item === 'Home' ? '⌂' : item === 'Appointments' ? '▦' : '♡'}</Text>
+        {(['Home', 'Appointments', 'Updates', 'Help'] as Tab[]).map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: tab === item }} onPress={() => { setTab(item); setError(''); setNotice(''); }} style={styles.tabButton}>
+          <Text style={[styles.tabIcon, tab === item && styles.tabIconActive]}>{item === 'Home' ? '⌂' : item === 'Appointments' ? '▦' : item === 'Updates' ? '≡' : '♡'}</Text>
           <Text style={[styles.tabLabel, tab === item && styles.tabLabelActive]}>{item}</Text>
         </Pressable>)}
       </View>

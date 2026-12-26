@@ -65,6 +65,7 @@ model User {
   residentProfile Resident?  @relation("ResidentAccount")
   residentAssignments ResidentAssignment[]
   assignedCareTasks CareTask[] @relation("CareTaskAssignee")
+  careObservations CareObservation[]
 }
 
 model Resident {
@@ -88,8 +89,28 @@ model Resident {
   assistanceRequests AssistanceRequest[]
   careTeam       ResidentAssignment[]
   careTasks      CareTask[]
+  careObservations CareObservation[]
 
   @@index([lastName, firstName])
+}
+
+model CareObservation {
+  id             String   @id @default(cuid())
+  residentId     String
+  authorId       String
+  resident       Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  author         User     @relation(fields: [authorId], references: [id])
+  activity       String
+  note           String?
+  systolic       Int?
+  diastolic      Int?
+  pulse          Int?
+  temperature    Float?
+  oxygen         Int?
+  shared         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([residentId, createdAt])
 }
 
 model ResidentAppointment {

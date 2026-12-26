@@ -1,3 +1,4 @@
+import { nurseCareObservations } from "./care-observations.routes";
 import { Router, type Response } from "express";
 import { AccountStatus, AssistanceStatus, CareTaskStatus, CareTaskType, Prisma, ResidentStatus, Role } from "@prisma/client";
 import { z } from "zod";
@@ -78,5 +79,7 @@ router.patch("/assistance-requests/:id", ...nurseOnly, asyncRoute(async (req, re
     throw error;
   }
 }));
+
+router.use(nurseCareObservations);
 
 export default router;

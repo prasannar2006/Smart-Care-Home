@@ -1,3 +1,4 @@
+import { residentCareObservations } from "./care-observations.routes";
 import { Router, type Response } from "express";
 import { AccountStatus, AssistanceStatus, AppointmentStatus, Prisma, ResidentStatus, Role } from "@prisma/client";
 import { z } from "zod";
@@ -74,5 +75,7 @@ router.patch("/assistance-requests/:id/cancel", ...residentOnly, asyncRoute(asyn
     throw error;
   }
 }));
+
+router.use(residentCareObservations);
 
 export default router;

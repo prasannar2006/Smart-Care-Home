@@ -7,6 +7,7 @@ import adminRoutes from "./routes/admin.routes";
 import doctorRoutes from "./routes/doctor.routes";
 import residentRoutes from "./routes/resident.routes";
 import nursingRoutes from "./routes/nursing.routes";
+import { familyCareObservations } from "./routes/care-observations.routes";
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/doctor", doctorRoutes);
 app.use("/api/resident", residentRoutes);
 app.use("/api/nursing", nursingRoutes);
+app.use("/api/family", familyCareObservations);
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error(error);

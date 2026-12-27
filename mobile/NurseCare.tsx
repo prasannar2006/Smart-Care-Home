@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { EntryCard, type CareEntry } from './CareUpdates';
+import NurseHealthcarePanel from './NurseHealthcarePanel';
 
 export type CareRequest = <T>(path: string, method?: string, data?: unknown) => Promise<T>;
 type Resident = { id: string; firstName: string; lastName: string; room?: { number: string; wing: string } | null };
 type Task = { id: string; title: string; status: string; type: string; dueAt?: string | null; resident?: Resident | null };
 type HelpRequest = { id: string; status: string; message?: string | null; resident: { firstName: string; lastName: string; room?: { number: string } | null } };
 type Dashboard = { residents: Resident[]; tasks: Task[] };
-type Tab = 'Overview' | 'Tasks' | 'Record';
+type Tab = 'Overview' | 'Tasks' | 'Record' | 'Healthcare';
 type Field = 'activity' | 'note' | 'systolic' | 'diastolic' | 'pulse' | 'temperature' | 'oxygen';
 
 const fields: { key: Field; label: string; numeric?: boolean }[] = [
@@ -19,7 +20,7 @@ const fields: { key: Field; label: string; numeric?: boolean }[] = [
   { key: 'oxygen', label: 'Oxygen (%)', numeric: true },
 ];
 const emptyForm = { activity: '', note: '', systolic: '', diastolic: '', pulse: '', temperature: '', oxygen: '' };
-const tabs: Tab[] = ['Overview', 'Tasks', 'Record'];
+const tabs: Tab[] = ['Overview', 'Tasks', 'Record', 'Healthcare'];
 const nameOf = (resident: { firstName: string; lastName: string }) => resident.firstName + ' ' + resident.lastName;
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 
@@ -145,6 +146,7 @@ export default function NurseCare({ request }: { request: CareRequest }) {
           {task.type === 'CARE_TASK' && <Pressable disabled={busy} onPress={() => completeTask(task.id)}><Text style={styles.link}>Mark complete</Text></Pressable>}
         </View>)}
       </>}
+      {tab === 'Healthcare' && <NurseHealthcarePanel request={request} />}
       {tab === 'Record' && <>
         <Text style={styles.heading}>Record daily care</Text>
         <Text style={styles.label}>Select resident</Text>

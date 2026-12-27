@@ -1,9 +1,12 @@
 import { Router } from "express";
-import { AdministrationOutcome, CarePlanStatus, MedicationOrderStatus, Prisma, ResidentStatus, Role } from "@prisma/client";
+import { AdministrationOutcome, AppointmentStatus, CarePlanStatus, IncidentStatus, MedicationOrderStatus, Prisma, ResidentStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../config/database";
 import { asyncRoute, authenticate, requireRole, type AuthRequest } from "../middleware/auth";
 import { writeAudit } from "../services/audit";
+import { detectTrends, trendMetrics } from "../services/trend-rules";
+import { vitalEntry } from "../services/vital-entry";
+import { notifyResidentContacts } from "../services/care-notifications";
 
 const router = Router();
 router.use(authenticate, requireRole(Role.DOCTOR, Role.NURSE));
@@ -38,7 +41,7 @@ router.get("/residents", asyncRoute(async (req, res) => {
 router.get("/residents/:id", asyncRoute(async (req, res) => {
   const id = String(req.params.id);
   if (!await activeResident(req as AuthRequest, id)) return missing(res);
-  const [records, observations, medications, plans] = await Promise.all([
+  const [records, observations, medications, plans, incidents, reviews] = await Promise.all([
     prisma.medicalRecord.findMany({ where: { residentId: id }, include: { author }, orderBy: { recordedAt: "desc" }, take: 100 }),
     prisma.careObservation.findMany({
       where: { residentId: id, OR: [{ systolic: { not: null } }, { pulse: { not: null } }, { temperature: { not: null } }, { oxygen: { not: null } }] },
@@ -52,8 +55,13 @@ router.get("/residents/:id", asyncRoute(async (req, res) => {
       where: { residentId: id }, include: { doctor: author, notes: { include: { author }, orderBy: { createdAt: "desc" } } },
       orderBy: { updatedAt: "desc" },
     }),
+    prisma.incident.findMany({ where: { residentId: id }, include: { reporter: author, reviewer: author }, orderBy: { occurredAt: "desc" } }),
+    prisma.trendReview.findMany({ where: { residentId: id }, select: { metric: true, latestObservationId: true, note: true } }),
   ]);
-  return res.json({ records, observations, medications, plans });
+  const trends = detectTrends(observations).map(flag => ({
+    ...flag, review: reviews.find(r => r.metric === flag.metric && r.latestObservationId === flag.latestObservationId)?.note ?? null,
+  }));
+  return res.json({ records, observations, medications, plans, incidents, trends });
 }));
 
 router.post("/records", doctor, asyncRoute(async (req, res) => {
@@ -66,11 +74,7 @@ router.post("/records", doctor, asyncRoute(async (req, res) => {
 }));
 
 router.post("/vitals", asyncRoute(async (req, res) => {
-  const data = z.object({ residentId, systolic: z.number().int().min(1).max(350).optional(), diastolic: z.number().int().min(1).max(350).optional(),
-    pulse: z.number().int().min(1).max(350).optional(), temperature: z.number().min(20).max(50).optional(),
-    oxygen: z.number().int().min(1).max(100).optional(), note: text.optional(),
-  }).refine(value => (value.systolic === undefined) === (value.diastolic === undefined), "Enter both blood pressure values.")
-    .refine(value => [value.systolic, value.pulse, value.temperature, value.oxygen].some(v => v !== undefined), "Enter at least one vital sign.").parse(req.body);
+  const data = vitalEntry.parse(req.body);
   if (!await activeResident(req as AuthRequest, data.residentId)) return missing(res);
   const entry = await prisma.careObservation.create({
     data: { ...data, activity: "Vital signs", authorId: actor(req as AuthRequest).sub }, include: { author },
@@ -139,6 +143,78 @@ router.post("/plans/:id/notes", asyncRoute(async (req, res) => {
   const note = await prisma.carePlanNote.create({ data: { ...data, planId: plan.id, authorId: actor(req as AuthRequest).sub }, include: { author } });
   await writeAudit(actor(req as AuthRequest).sub, "CARE_PLAN_NOTE_CREATED", "CarePlanNote", note.id, "Care plan progress recorded.");
   return res.status(201).json({ note });
+}));
+
+router.post("/incidents", nurse, asyncRoute(async (req, res) => {
+  const data = z.object({ residentId, category: z.string().trim().min(1).max(120), description: text, occurredAt: date }).parse(req.body);
+  if (!await activeResident(req as AuthRequest, data.residentId)) return missing(res);
+  const incident = await prisma.incident.create({ data: { ...data, reporterId: actor(req as AuthRequest).sub }, include: { reporter: author, reviewer: author } });
+  await writeAudit(actor(req as AuthRequest).sub, "INCIDENT_REPORTED", "Incident", incident.id, "Care incident reported.");
+  return res.status(201).json({ incident });
+}));
+
+router.patch("/incidents/:id/review", doctor, asyncRoute(async (req, res) => {
+  const data = z.object({ reviewNote: text }).parse(req.body);
+  const incident = await prisma.incident.findFirst({ where: { id: String(req.params.id), resident: scope(req as AuthRequest), status: IncidentStatus.OPEN } });
+  if (!incident) return missing(res);
+  const updated = await prisma.incident.update({ where: { id: incident.id }, data: {
+    ...data, status: IncidentStatus.REVIEWED, reviewerId: actor(req as AuthRequest).sub, reviewedAt: new Date(),
+  } });
+  await writeAudit(actor(req as AuthRequest).sub, "INCIDENT_REVIEWED", "Incident", incident.id, "Care incident reviewed.");
+  return res.json({ incident: updated });
+}));
+
+router.post("/residents/:id/trends/:metric/review", asyncRoute(async (req, res) => {
+  const id = String(req.params.id);
+  const metric = z.enum(trendMetrics).parse(req.params.metric);
+  const data = z.object({ latestObservationId: z.string().min(1), note: text }).parse(req.body);
+  if (!await activeResident(req as AuthRequest, id)) return missing(res);
+  const readings = await prisma.careObservation.findMany({
+    where: { residentId: id, OR: [{ systolic: { not: null } }, { diastolic: { not: null } }, { pulse: { not: null } }, { temperature: { not: null } }, { oxygen: { not: null } }] },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100,
+  });
+  const flag = detectTrends(readings).find(f => f.metric === metric && f.latestObservationId === data.latestObservationId);
+  if (!flag) return res.status(409).json({ error: "The readings changed. Refresh the trend before reviewing." });
+  const review = await prisma.trendReview.upsert({
+    where: { residentId_metric_latestObservationId: { residentId: id, metric, latestObservationId: data.latestObservationId } },
+    create: { residentId: id, metric, ...data, reviewerId: actor(req as AuthRequest).sub },
+    update: { note: data.note, reviewerId: actor(req as AuthRequest).sub, reviewedAt: new Date() },
+  });
+  await writeAudit(actor(req as AuthRequest).sub, "TREND_REVIEWED", "TrendReview", review.id, "Vital-sign trend review recorded.");
+  return res.status(201).json({ review });
+}));
+
+router.get("/appointments", doctor, asyncRoute(async (req, res) => {
+  const appointments = await prisma.residentAppointment.findMany({
+    where: { resident: scope(req as AuthRequest) },
+    include: { resident: { select: { id: true, firstName: true, lastName: true } } },
+    orderBy: { startsAt: "desc" }, take: 200,
+  });
+  return res.json({ appointments });
+}));
+
+router.post("/appointments", doctor, asyncRoute(async (req, res) => {
+  const data = z.object({ residentId, title: z.string().trim().min(1).max(120), startsAt: date,
+    details: text.optional(), location: z.string().trim().max(120).optional() }).parse(req.body);
+  if (!await activeResident(req as AuthRequest, data.residentId)) return missing(res);
+  const appointment = await prisma.$transaction(async tx => {
+    const saved = await tx.residentAppointment.create({ data: { ...data, doctorId: actor(req as AuthRequest).sub } });
+    await notifyResidentContacts(tx, saved.residentId, "APPOINTMENT", "Appointment scheduled", "A new appointment is available in your care space.");
+    return saved;
+  });
+  await writeAudit(actor(req as AuthRequest).sub, "APPOINTMENT_CREATED", "ResidentAppointment", appointment.id, "Resident appointment scheduled.");
+  return res.status(201).json({ appointment });
+}));
+
+router.patch("/appointments/:id", doctor, asyncRoute(async (req, res) => {
+  const data = z.object({ status: z.enum([AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED]) }).parse(req.body);
+  const appointment = await prisma.residentAppointment.findFirst({
+    where: { id: String(req.params.id), resident: scope(req as AuthRequest), status: AppointmentStatus.SCHEDULED },
+  });
+  if (!appointment) return missing(res);
+  const updated = await prisma.residentAppointment.update({ where: { id: appointment.id }, data });
+  await writeAudit(actor(req as AuthRequest).sub, "APPOINTMENT_UPDATED", "ResidentAppointment", appointment.id, "Appointment status updated.");
+  return res.json({ appointment: updated });
 }));
 
 export default router;

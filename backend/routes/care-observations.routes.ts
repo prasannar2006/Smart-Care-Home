@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "../config/database";
 import { asyncRoute, authenticate, requireRole, type AuthRequest } from "../middleware/auth";
 import { writeAudit } from "../services/audit";
+import { notifyResidentContacts } from "../services/care-notifications";
 
 export const nurseCareObservations = Router();
 export const residentCareObservations = Router();
@@ -38,7 +39,11 @@ nurseCareObservations.post("/care-observations", authenticate, requireRole(Role.
   const resident = await prisma.resident.findFirst({ where: { id: parsed.data.residentId, status: ResidentStatus.ACTIVE }, select: { id: true } });
   if (!resident) return res.status(404).json({ error: "Active resident not found." });
   const authorId = (req as AuthRequest).user!.sub;
-  const entry = await prisma.careObservation.create({ data: { ...parsed.data, authorId } });
+  const entry = await prisma.$transaction(async tx => {
+    const saved = await tx.careObservation.create({ data: { ...parsed.data, authorId } });
+    if (saved.shared) await notifyResidentContacts(tx, saved.residentId, "CARE_UPDATE", "Care update available", "A new shared care update is available in your care space.");
+    return saved;
+  });
   await writeAudit(authorId, "CARE_OBSERVATION_CREATED", "CareObservation", entry.id, "Daily care observation recorded.");
   return res.status(201).json({ entry });
 }));

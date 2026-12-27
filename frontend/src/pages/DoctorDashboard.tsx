@@ -4,6 +4,7 @@ import type { User, CareTask, DoctorDashboard as DoctorData } from "../services/
 import { request } from "../services/api";
 import RoleWorkspaceShell from "../components/RoleWorkspaceShell";
 import HealthcareWorkspace from "../components/HealthcareWorkspace";
+import DoctorAppointments from "../components/DoctorAppointments";
 
 const navItems = [
   { label: "My overview", icon: Activity },
@@ -39,6 +40,7 @@ export default function DoctorDashboard({ user, onLogout }: { user: User; onLogo
     <div className="role-page-heading"><div><div className="eyebrow">YOUR CARE WORKSPACE</div><h1>{page === "My overview" ? "Every detail. Better care." : page}</h1><p>{page === "My overview" ? "Your residents, appointments and clinical reviews in one place." : page === "My residents" ? "Residents assigned to your care team." : page === "Appointments" ? "Today’s consultations and follow-ups." : "Care plans waiting for your review."}</p></div><button className="secondary-button" onClick={load}><RefreshCw size={13} /> Refresh</button></div>
     {error && <div className="inline-error" role="alert">{error}</div>}
     {page === "Healthcare" && <HealthcareWorkspace role="DOCTOR" /> }
+    {page === "Appointments" && <DoctorAppointments /> }
     {page === "Care plans" && <HealthcareWorkspace role="DOCTOR" initialTab="Care plans" />}
     {!data ? <div className="skeleton" /> : <>
       {page === "My overview" && <>
@@ -61,7 +63,6 @@ export default function DoctorDashboard({ user, onLogout }: { user: User; onLogo
         </div>
       </>}
       {page === "My residents" && <section className="panel role-panel"><PanelHeader title="My residents" subtitle={`${data.assignedResidents.length} active residents assigned to your care team`} /><ResidentList residents={data.assignedResidents} empty="No residents are assigned to your account yet." /></section>}
-      {page === "Appointments" && <section className="panel role-panel"><PanelHeader title="Today’s appointments" subtitle="Review your schedule and mark completed visits" /><TaskList tasks={data.appointmentsToday} actionLabel="Complete" onAction={updateTask} updating={updating} empty="No appointments scheduled for today." showTime /></section>}
     </>}
   </RoleWorkspaceShell>;
 }

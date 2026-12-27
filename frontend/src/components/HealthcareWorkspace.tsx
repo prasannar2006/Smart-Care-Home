@@ -10,10 +10,12 @@ type Vital = { id: string; systolic?: number; diastolic?: number; pulse?: number
 type Administration = { id: string; scheduledAt: string; outcome: string; note?: string; author: Person };
 type Medication = { id: string; name: string; dose: string; frequency: string; instructions?: string; startAt: string; endAt?: string; scheduledTimes: string[]; status: string; doctor: Person; administrations: Administration[] };
 type Plan = { id: string; title: string; goals: string; actions: string; reviewAt?: string; status: string; doctor: Person; notes: { id: string; note: string; createdAt: string; author: Person }[] };
-type History = { records: RecordEntry[]; observations: Vital[]; medications: Medication[]; plans: Plan[] };
-type Tab = "Medical records" | "Vital signs" | "Medication" | "Care plans";
-type Editor = { kind: "record" | "vital" | "medication" | "plan" | "editPlan" | "note" | "outcome"; id?: string; plan?: Plan; medication?: Medication };
-const tabs: Tab[] = ["Medical records", "Vital signs", "Medication", "Care plans"];
+type Incident = { id: string; category: string; description: string; occurredAt: string; status: string; reviewNote?: string; reporter: Person; reviewer?: Person };
+type Trend = { metric: string; latestObservationId: string; direction: "rising" | "falling"; values: number[]; review?: string | null };
+type History = { trends: Trend[]; incidents: Incident[]; records: RecordEntry[]; observations: Vital[]; medications: Medication[]; plans: Plan[] };
+type Tab = "Medical records" | "Vital signs" | "Medication" | "Care plans" | "Incidents" | "Trends";
+type Editor = { kind: "record" | "vital" | "medication" | "plan" | "editPlan" | "note" | "outcome" | "incident" | "reviewIncident" | "reviewTrend"; id?: string; plan?: Plan; medication?: Medication; trendId?: string };
+const tabs: Tab[] = ["Medical records", "Vital signs", "Medication", "Care plans", "Incidents", "Trends"];
 const format = (date?: string) => date ? new Date(date).toLocaleString() : "Not set";
 const localInput = (date?: string) => {
   const value = date ? new Date(date) : new Date();
@@ -79,6 +81,13 @@ export default function HealthcareWorkspace({ role, initialTab = "Medical record
           title: str("title"), goals: str("goals"), actions: str("actions"), reviewAt: iso("reviewAt") ?? (editor.kind === "editPlan" ? null : undefined) };
       } else if (editor.kind === "note") {
         path = "/plans/" + editor.id + "/notes"; body = { note: str("note") };
+      } else if (editor.kind === "incident") {
+        path = "/incidents"; body = { residentId: selected, category: str("category"), description: str("description"), occurredAt: iso("occurredAt") };
+      } else if (editor.kind === "reviewTrend") {
+        path = "/residents/" + encodeURIComponent(selected) + "/trends/" + editor.id + "/review";
+        body = { latestObservationId: str("latestObservationId"), note: str("note") };
+      } else if (editor.kind === "reviewIncident") {
+        path = "/incidents/" + editor.id + "/review"; method = "PATCH"; body = { reviewNote: str("reviewNote") };
       } else if (editor.kind === "outcome") {
         path = "/medications/" + editor.id + "/administrations"; body = { scheduledAt: str("scheduledAt"), outcome: str("outcome"), note: optional("note") };
       }
@@ -96,9 +105,9 @@ export default function HealthcareWorkspace({ role, initialTab = "Medical record
   }
   const add = () => {
     setError(""); setNotice("");
-    setEditor({ kind: tab === "Medical records" ? "record" : tab === "Vital signs" ? "vital" : tab === "Medication" ? "medication" : "plan" });
+    setEditor({ kind: tab === "Medical records" ? "record" : tab === "Vital signs" ? "vital" : tab === "Medication" ? "medication" : tab === "Incidents" ? "incident" : "plan" });
   };
-  const editorTitle = editor && ({ record: "Add medical record", vital: "Record vital signs", medication: "Record medication order", plan: "Create care plan", editPlan: "Update care plan", note: "Add care progress", outcome: "Record administration outcome" }[editor.kind]);
+  const editorTitle = editor && ({ record: "Add medical record", vital: "Record vital signs", medication: "Record medication order", plan: "Create care plan", editPlan: "Update care plan", note: "Add care progress", outcome: "Record administration outcome", incident: "Report incident", reviewIncident: "Review incident", reviewTrend: "Review trend" }[editor.kind]);
 
   return <div className="health-workspace">
     <div className="health-toolbar"><label>Resident <select value={selected} disabled={busy} onChange={e => { ++historyRequest.current; setHistory(null); setError(""); setNotice(""); setSelected(e.target.value); }}>
@@ -109,7 +118,7 @@ export default function HealthcareWorkspace({ role, initialTab = "Medical record
     {!residents.length && !loading && <p className="health-empty">No assigned residents found.</p>}
     {selected && <section className="panel health-panel">
       <div className="health-heading"><div><h2>{tab}</h2><p>Resident healthcare history</p></div>
-        {(role === "DOCTOR" || tab === "Vital signs") && <button className="primary-button" onClick={add} disabled={!selected}> {tab === "Medical records" ? "Add record" : tab === "Vital signs" ? "Record vitals" : tab === "Medication" ? "Add order" : "Create plan"}</button>}
+        {(tab === "Trends" ? false : tab === "Incidents" ? role === "NURSE" : role === "DOCTOR" || tab === "Vital signs") && <button className="primary-button" onClick={add} disabled={!selected}> {tab === "Medical records" ? "Add record" : tab === "Vital signs" ? "Record vitals" : tab === "Medication" ? "Add order" : tab === "Incidents" ? "Report incident" : "Create plan"}</button>}
       </div>
       {loading && <p>Loading history…</p>}
       {!loading && history && <>
@@ -135,6 +144,21 @@ export default function HealthcareWorkspace({ role, initialTab = "Medical record
           {m.administrations.filter(a => a.note).map(a => <p key={a.id}>{titleCase(a.outcome)} · {a.note} · {a.author.name}</p>)}
           {role === "DOCTOR" && m.status === "ACTIVE" && <button className="secondary-button" disabled={busy} onClick={() => void endOrder(m.id)}>End order</button>}
         </article>) : <p className="health-empty">No medication orders yet.</p>)}
+        {tab === "Trends" && <>
+          <p className="health-empty">Descriptive flags show three successive rising or falling readings. They require staff interpretation.</p>
+          {history.trends.length ? history.trends.map(t => <article className="health-entry" key={t.metric}>
+            <strong>{titleCase(t.metric)} · {t.direction}</strong><small>Latest three readings</small>
+            <p>{t.values.join(" → ")}</p>
+            {t.review ? <p><b>Review</b> {t.review}</p> : <button className="secondary-button" onClick={() => {
+              setError(""); setEditor({ kind: "reviewTrend", id: t.metric, trendId: t.latestObservationId });
+            }}>Record review</button>}
+          </article>) : <p className="health-empty">No trends flagged by the demonstration rule.</p>}
+        </>}
+        {tab === "Incidents" && (history.incidents.length ? history.incidents.map(i => <article className="health-entry" key={i.id}>
+          <strong>{i.category} · {titleCase(i.status)}</strong><small>{format(i.occurredAt)} · {i.reporter.name}</small>
+          <p>{i.description}</p>{i.reviewNote && <p><b>Review</b> {i.reviewNote} · {i.reviewer?.name}</p>}
+          {role === "DOCTOR" && i.status === "OPEN" && <button className="secondary-button" onClick={() => { setError(""); setEditor({ kind: "reviewIncident", id: i.id }); }}>Record review</button>}
+        </article>) : <p className="health-empty">No incidents recorded.</p>)}
         {tab === "Care plans" && (history.plans.length ? history.plans.map(p => <article className="health-entry" key={p.id}>
           <strong>{p.title}</strong><small>{titleCase(p.status)} · {p.doctor.name}{p.reviewAt ? " · Review " + format(p.reviewAt) : ""}</small>
           <p><b>Goals</b> {p.goals}</p><p><b>Actions</b> {p.actions}</p>
@@ -170,6 +194,16 @@ export default function HealthcareWorkspace({ role, initialTab = "Medical record
           {editor.kind === "editPlan" && <label>Status<select name="status" defaultValue={editor.plan?.status}><option value="ACTIVE">Active</option><option value="COMPLETED">Completed</option></select></label>}
         </>}
         {editor.kind === "note" && <label>Progress note<textarea name="note" required maxLength={4000} /></label>}
+        {editor.kind === "incident" && <>
+          <label>Category<input name="category" required maxLength={120} /></label>
+          <label>Occurred at<input name="occurredAt" type="datetime-local" required defaultValue={localInput()} /></label>
+          <label>Description<textarea name="description" required maxLength={4000} /></label>
+        </>}
+        {editor.kind === "reviewIncident" && <label>Review note<textarea name="reviewNote" required maxLength={4000} /></label>}
+        {editor.kind === "reviewTrend" && <>
+          <input type="hidden" name="latestObservationId" value={editor.trendId} />
+          <label>Staff review note<textarea name="note" required maxLength={4000} /></label>
+        </>}
         {editor.kind === "outcome" && <>
           <p>{editor.medication?.name} · {format(editor.medication?.scheduledTimes[0])}</p>
           <input type="hidden" name="scheduledAt" value={editor.medication?.scheduledTimes[0]} />

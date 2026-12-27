@@ -74,6 +74,11 @@ model User {
   medicationEvents MedicationAdministration[]
   carePlans CarePlan[]
   carePlanNotes CarePlanNote[]
+  reportedIncidents Incident[] @relation("IncidentReporter")
+  reviewedIncidents Incident[] @relation("IncidentReviewer")
+  appointmentsAsDoctor ResidentAppointment[]
+  notifications CareNotification[]
+  trendReviews TrendReview[]
 
 }
 
@@ -115,6 +120,8 @@ model Resident {
   medicalRecords MedicalRecord[]
   medicationOrders MedicationOrder[]
   carePlans CarePlan[]
+  incidents Incident[]
+  trendReviews TrendReview[]
 
   @@index([lastName, firstName])
 }
@@ -139,6 +146,8 @@ model CareObservation {
 }
 
 model ResidentAppointment {
+  doctorId   String?
+  doctor     User? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
   id         String            @id @default(cuid())
   residentId String
   resident   Resident          @relation(fields: [residentId], references: [id], onDelete: Cascade)
@@ -315,4 +324,55 @@ model CarePlanNote {
   createdAt  DateTime @default(now())
 
   @@index([planId, createdAt])
+}
+
+enum IncidentStatus {
+  OPEN
+  REVIEWED
+}
+
+model Incident {
+  id          String         @id @default(cuid())
+  residentId  String
+  reporterId  String
+  reviewerId  String?
+  resident    Resident       @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  reporter    User           @relation("IncidentReporter", fields: [reporterId], references: [id])
+  reviewer    User?          @relation("IncidentReviewer", fields: [reviewerId], references: [id])
+  category    String
+  description String
+  occurredAt  DateTime
+  status      IncidentStatus @default(OPEN)
+  reviewNote  String?
+  reviewedAt  DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@index([residentId, occurredAt])
+}
+
+model TrendReview {
+  id                  String   @id @default(cuid())
+  residentId          String
+  reviewerId          String
+  resident            Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  reviewer            User     @relation(fields: [reviewerId], references: [id])
+  metric              String
+  latestObservationId String
+  note                String
+  reviewedAt          DateTime @default(now())
+
+  @@unique([residentId, metric, latestObservationId])
+}
+
+model CareNotification {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       String
+  title      String
+  message    String
+  readAt     DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

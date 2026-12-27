@@ -133,3 +133,33 @@ npm run dev:all
 Reset codes expire after 30 minutes and can be used once. A password change or reset invalidates previous sessions. The prototype’s rate limits are per API process. Before deployment, use a shared rate-limit store, HTTPS and a production mail delivery service. Avoid real resident data in the local prototype.
 
 See [next week’s work](docs/next-week-work.md) for the submission points.
+
+
+## Current care workspace work
+
+See [AUDIT.md](AUDIT.md) for verified scope and remaining work. The web doctor
+and nursing workspaces include healthcare records, incidents, appointments and
+descriptive trend reviews. The mobile nurse healthcare panel is implemented
+as a component but is not connected to the app's entry point. The separate
+`mobile-nurse` project remains a presentation demo.
+
+With the project environment configured and PostgreSQL running, apply the
+new migrations after backing up any existing database.
+
+```sh
+npm ci
+npm --prefix mobile ci
+npm --prefix mobile-nurse ci
+npm run db:generate
+cd backend
+npx prisma migrate deploy
+cd ..
+npm --workspace backend run test:care
+npm run dev
+```
+
+In the web workspace, open Healthcare to review resident records. Doctors can
+schedule appointments from Appointments. Shared care updates and new
+appointments create in-app notifications for the resident and linked family
+contacts. The resident mobile app includes an Alerts tab. Push delivery and
+the family and nurse mobile entry points remain unverified or incomplete.

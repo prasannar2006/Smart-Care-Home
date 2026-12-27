@@ -1,23 +1,25 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, SafeAreaView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import NurseDashboard from './src/NurseDashboard';
 import NurseSignInPreview from './src/NurseSignInPreview';
-import { demoCareRequest } from './src/demoCareStore';
+import { createDemoCareRequest } from './src/demoCareStore';
+import type { DemoShift } from './src/demoShifts';
 import { theme } from './src/theme';
 
 export default function App() {
-  const [dashboard, setDashboard] = useState(false);
+  const [shift, setShift] = useState<DemoShift | null>(null);
+  const request = useMemo(() => shift ? createDemoCareRequest(shift) : null, [shift]);
   return <SafeAreaView style={styles.screen}>
     <StatusBar barStyle="light-content" />
-    {dashboard ? <>
+    {shift && request ? <>
       <View style={styles.banner}>
-        <Text style={styles.bannerText}>Dashboard preview · Fictional data</Text>
-        <Pressable accessibilityRole="button" onPress={() => setDashboard(false)}>
+        <Text style={styles.bannerText}>{shift.name} · {shift.label}</Text>
+        <Pressable accessibilityRole="button" onPress={() => setShift(null)}>
           <Text style={styles.back}>Back to sign in</Text>
         </Pressable>
       </View>
-      <NurseDashboard request={demoCareRequest} />
-    </> : <NurseSignInPreview onContinue={() => setDashboard(true)} />}
+      <NurseDashboard request={request} nurseName={shift.name} shiftLabel={shift.label + ' · ' + shift.hours} />
+    </> : <NurseSignInPreview onContinue={setShift} />}
   </SafeAreaView>;
 }
 const styles = StyleSheet.create({

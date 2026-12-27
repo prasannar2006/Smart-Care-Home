@@ -24,7 +24,7 @@ const tabs: Tab[] = ['Overview', 'Tasks', 'Record'];
 const nameOf = (resident: { firstName: string; lastName: string }) => resident.firstName + ' ' + resident.lastName;
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 
-export default function NurseDashboard({ request }: { request: CareRequest }) {
+export default function NurseDashboard({ request, nurseName, shiftLabel }: { request: CareRequest; nurseName: string; shiftLabel: string }) {
   const [tab, setTab] = useState<Tab>('Overview');
   const [residents, setResidents] = useState<Resident[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -118,12 +118,19 @@ export default function NurseDashboard({ request }: { request: CareRequest }) {
       {!!message && <Text accessibilityRole="alert" style={styles.notice}>{message}</Text>}
       {loading && <ActivityIndicator color={theme.green} />}
       {tab === 'Overview' && <>
-        <Text style={styles.heading}>Today’s care</Text>
+        <Text style={styles.heading}>Hello, {nurseName.split(' ')[0]}.</Text>
+        <Text style={styles.copy}>{shiftLabel}</Text>
         <Text style={styles.copy}>Your care tasks and requests at a glance.</Text>
         <View style={styles.metrics}>
           {[['Residents', residents.length], ['Open tasks', tasks.filter(t => t.type === 'CARE_TASK').length], ['Help requests', help.length]].map(([label, count]) =>
             <View key={String(label)} style={styles.metric}><Text style={styles.number}>{count}</Text><Text style={styles.small}>{label}</Text></View>)}
         </View>
+        <View style={styles.row}><Text style={styles.section}>Your assigned duties</Text><Pressable onPress={() => goTo('Tasks')}><Text style={styles.link}>View all</Text></Pressable></View>
+        {!loading && !tasks.length && <Text style={styles.copy}>All assigned duties are complete.</Text>}
+        {tasks.slice(0, 2).map(task => <View key={task.id} style={styles.card}>
+          <Text style={styles.label}>{task.title}</Text>
+          <Text style={styles.small}>{task.resident ? nameOf(task.resident) + ' · ' : ''}{task.status.replaceAll('_', ' ')}</Text>
+        </View>)}
         <View style={styles.row}><Text style={styles.section}>Assistance requests</Text><Pressable onPress={refresh}><Text style={styles.link}>Refresh</Text></Pressable></View>
         {!loading && !help.length && <Text style={styles.copy}>No open assistance requests.</Text>}
         {help.map(item => <View key={item.id} style={styles.card}>

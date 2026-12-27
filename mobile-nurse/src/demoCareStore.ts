@@ -1,4 +1,5 @@
 import type { CareEntry } from './CareEntryCard';
+import type { DemoShift } from './demoShifts';
 
 const residents = [
   { id: 'r1', firstName: 'Kamala', lastName: 'Sharma', room: { number: 'A-101', wing: 'Garden wing' } },
@@ -6,8 +7,12 @@ const residents = [
   { id: 'r3', firstName: 'Laxmi', lastName: 'Karki', room: { number: 'A-102', wing: 'Garden wing' } },
 ];
 const tasks = [
-  { id: 't1', title: 'Morning care check in', type: 'CARE_TASK', status: 'UPCOMING', dueAt: new Date(Date.now() + 1800000).toISOString(), resident: residents[0] },
-  { id: 't2', title: 'Record routine observations', type: 'CARE_TASK', status: 'IN_PROGRESS', dueAt: new Date(Date.now() + 3600000).toISOString(), resident: residents[1] },
+  { id: 't1', shiftId: 'day', title: 'Morning care check in', type: 'CARE_TASK', status: 'UPCOMING', dueAt: new Date(Date.now() + 1800000).toISOString(), resident: residents[0] },
+  { id: 't2', shiftId: 'day', title: 'Record routine observations', type: 'CARE_TASK', status: 'IN_PROGRESS', dueAt: new Date(Date.now() + 3600000).toISOString(), resident: residents[1] },
+  { id: 't3', shiftId: 'evening', title: 'Evening care check in', type: 'CARE_TASK', status: 'UPCOMING', dueAt: new Date(Date.now() + 1800000).toISOString(), resident: residents[1] },
+  { id: 't4', shiftId: 'evening', title: 'Prepare shift handover', type: 'CARE_TASK', status: 'UPCOMING', dueAt: new Date(Date.now() + 3600000).toISOString(), resident: residents[0] },
+  { id: 't5', shiftId: 'night', title: 'Night care check in', type: 'CARE_TASK', status: 'UPCOMING', dueAt: new Date(Date.now() + 1800000).toISOString(), resident: residents[2] },
+  { id: 't6', shiftId: 'night', title: 'Record overnight observations', type: 'CARE_TASK', status: 'UPCOMING', dueAt: new Date(Date.now() + 3600000).toISOString(), resident: residents[0] },
 ];
 const assistance = [
   { id: 'h1', status: 'OPEN', message: 'Help getting to the common room.', resident: residents[2] },
@@ -19,11 +24,12 @@ const entries: (CareEntry & { residentId: string; shared: boolean })[] = [
 ];
 
 // This adapter keeps the standalone preview useful without connecting to a live care system.
-export async function demoCareRequest<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export function createDemoCareRequest(shift: DemoShift) {
+  return async function demoCareRequest<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const url = new URL(path, 'http://preview.local');
   let result: unknown;
   if (method === 'GET' && url.pathname === '/nursing/dashboard') {
-    result = { residents: [...residents], tasks: [...tasks] };
+    result = { residents: [...residents], tasks: tasks.filter(task => task.shiftId === shift.id && task.status !== 'COMPLETED') };
   } else if (method === 'GET' && url.pathname === '/nursing/assistance-requests') {
     result = { requests: [...assistance] };
   } else if (method === 'GET' && url.pathname === '/nursing/care-observations') {
@@ -42,10 +48,9 @@ export async function demoCareRequest<T>(path: string, method = 'GET', body?: un
     const taskMatch = url.pathname.match(/^\/nursing\/tasks\/([^/]+)\/status$/);
     const helpMatch = url.pathname.match(/^\/nursing\/assistance-requests\/([^/]+)$/);
     if (method === 'PATCH' && taskMatch) {
-      const task = tasks.find(item => item.id === taskMatch[1]);
+      const task = tasks.find(item => item.id === taskMatch[1] && item.shiftId === shift.id);
       if (!task) throw new Error('Task not found.');
       task.status = 'COMPLETED';
-      tasks.splice(tasks.indexOf(task), 1);
       result = { task };
     } else if (method === 'PATCH' && helpMatch) {
       const item = assistance.find(request => request.id === helpMatch[1]);
@@ -56,4 +61,5 @@ export async function demoCareRequest<T>(path: string, method = 'GET', body?: un
     } else throw new Error('This action is unavailable in the preview.');
   }
   return result as T;
+  };
 }

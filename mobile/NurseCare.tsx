@@ -24,6 +24,7 @@ export default function NurseCare({ request }: { request: CareRequest }) {
   const [form, setForm] = useState(emptyForm);
   const [shared, setShared] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const load = useCallback(async () => {
     const data = await request<{ residents: Resident[]; tasks: Task[] }>('/nursing/dashboard');
@@ -34,7 +35,10 @@ export default function NurseCare({ request }: { request: CareRequest }) {
     const data = await request<{ entries: CareEntry[] }>('/nursing/care-observations?residentId=' + encodeURIComponent(selected));
     setEntries(data.entries);
   }, [request, selected]);
-  useEffect(() => { void load().catch(e => setMessage(String(e.message || e))); }, [load]);
+  useEffect(() => {
+    setLoading(true);
+    void load().catch(e => setMessage(String(e.message || e))).finally(() => setLoading(false));
+  }, [load]);
   useEffect(() => { void loadEntries().catch(e => setMessage(String(e.message || e))); }, [loadEntries]);
   async function save() {
     setMessage('');
@@ -45,6 +49,10 @@ export default function NurseCare({ request }: { request: CareRequest }) {
       if (value) {
         const number = Number(value);
         if (!Number.isFinite(number) || number <= 0) { setMessage('Enter a positive number for ' + field.label + '.'); return; }
+        if (field.key !== 'temperature' && !Number.isInteger(number)) {
+          setMessage('Enter a whole number for ' + field.label + '.'); return;
+        }
+        if (field.key === 'oxygen' && number > 100) { setMessage('Oxygen must be 100% or less.'); return; }
         data[field.key] = number;
       }
     }
@@ -64,8 +72,9 @@ export default function NurseCare({ request }: { request: CareRequest }) {
   }
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
     <Text style={styles.heading}>Nursing care</Text>
+    {loading && <ActivityIndicator color="#1e6a5c" />}
     <Text style={styles.label}>Assigned tasks</Text>
-    {!tasks.length && <Text style={styles.copy}>No open tasks assigned.</Text>}
+    {!loading && !tasks.length && <Text style={styles.copy}>No open tasks assigned.</Text>}
     {tasks.map(task => <View key={task.id} style={styles.card}>
       <Text style={styles.label}>{task.title}</Text>
       {task.resident && <Text style={styles.copy}>{task.resident.firstName} {task.resident.lastName}</Text>}
@@ -73,7 +82,7 @@ export default function NurseCare({ request }: { request: CareRequest }) {
     </View>)}
     <Text style={styles.heading}>Record daily care</Text>
     <Text style={styles.label}>Select resident</Text>
-    {residents.map(resident => <Pressable key={resident.id} accessibilityRole="button" onPress={() => { setSelected(resident.id); setEntries([]); setForm(emptyForm); setShared(false); setMessage(''); }}>
+    {residents.map(resident => <Pressable key={resident.id} accessibilityRole="button" onPress={() => { if (selected !== resident.id) { setSelected(resident.id); setEntries([]); setForm(emptyForm); setShared(false); setMessage(''); } }}>
       <Text style={[styles.choice, selected === resident.id && styles.selected]}>{resident.firstName} {resident.lastName}</Text>
     </Pressable>)}
     {!!selected && <>

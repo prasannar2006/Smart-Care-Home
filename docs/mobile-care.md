@@ -17,3 +17,7 @@ npm run dev:all
 The shared flag is chosen when the nurse saves an entry. There is no separate approval queue in this increment. Use fictional data for the prototype.
 
 The backend build and mobile TypeScript check passed. The screens have not been tested on a device.
+
+## Sample care updates
+
+After applying the migration, `npm run db:seed` adds two fictional shared updates for the Kamala Sharma demo resident. Existing entries are left unchanged.

@@ -125,6 +125,18 @@ async function main() {
     });
   }
 
+  // Fictional examples for the resident Updates screen.
+  for (const entry of [
+    { id: "seed-care-kamala-breakfast", activity: "Breakfast support", note: "Breakfast was served in the dining room.", pulse: null, temperature: null },
+    { id: "seed-care-kamala-checkin", activity: "Morning check in", note: "A routine care check in was recorded.", pulse: 72, temperature: 36.6 },
+  ]) {
+    await prisma.careObservation.upsert({
+      where: { id: entry.id },
+      update: {},
+      create: { ...entry, residentId: kamala.id, authorId: nurseManager.id, shared: true },
+    });
+  }
+
   if (!(await prisma.auditLog.count())) {
     await prisma.auditLog.create({
       data: { actorId: admin.id, action: "SYSTEM_SEEDED", entity: "System", summary: "Admin workspace initialized with sample records." },

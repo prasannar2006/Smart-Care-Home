@@ -3,9 +3,13 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { EntryCard, type CareEntry } from './CareUpdates';
 
 export type CareRequest = <T>(path: string, method?: string, data?: unknown) => Promise<T>;
-type Resident = { id: string; firstName: string; lastName: string };
-type Task = { id: string; title: string; status: string; type: string; resident?: Resident | null };
+type Resident = { id: string; firstName: string; lastName: string; room?: { number: string; wing: string } | null };
+type Task = { id: string; title: string; status: string; type: string; dueAt?: string | null; resident?: Resident | null };
+type HelpRequest = { id: string; status: string; message?: string | null; resident: { firstName: string; lastName: string; room?: { number: string } | null } };
+type Dashboard = { residents: Resident[]; tasks: Task[] };
+type Tab = 'Overview' | 'Tasks' | 'Record';
 type Field = 'activity' | 'note' | 'systolic' | 'diastolic' | 'pulse' | 'temperature' | 'oxygen';
+
 const fields: { key: Field; label: string; numeric?: boolean }[] = [
   { key: 'activity', label: 'Activity' }, { key: 'note', label: 'Care note' },
   { key: 'systolic', label: 'Systolic pressure (mmHg)', numeric: true },
@@ -15,103 +19,191 @@ const fields: { key: Field; label: string; numeric?: boolean }[] = [
   { key: 'oxygen', label: 'Oxygen (%)', numeric: true },
 ];
 const emptyForm = { activity: '', note: '', systolic: '', diastolic: '', pulse: '', temperature: '', oxygen: '' };
+const tabs: Tab[] = ['Overview', 'Tasks', 'Record'];
+const nameOf = (resident: { firstName: string; lastName: string }) => resident.firstName + ' ' + resident.lastName;
+const errorText = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 
 export default function NurseCare({ request }: { request: CareRequest }) {
+  const [tab, setTab] = useState<Tab>('Overview');
   const [residents, setResidents] = useState<Resident[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [help, setHelp] = useState<HelpRequest[]>([]);
   const [selected, setSelected] = useState('');
   const [entries, setEntries] = useState<CareEntry[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [shared, setShared] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [entryLoading, setEntryLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const load = useCallback(async () => {
-    const data = await request<{ residents: Resident[]; tasks: Task[] }>('/nursing/dashboard');
-    setResidents(data.residents); setTasks(data.tasks);
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    setLoading(true); setError('');
+    try {
+      const [dashboard, assistance] = await Promise.all([
+        request<Dashboard>('/nursing/dashboard'),
+        request<{ requests: HelpRequest[] }>('/nursing/assistance-requests'),
+      ]);
+      setResidents(dashboard.residents); setTasks(dashboard.tasks); setHelp(assistance.requests);
+    } catch (e) { setError(errorText(e)); }
+    finally { setLoading(false); }
   }, [request]);
-  const loadEntries = useCallback(async () => {
-    if (!selected) { setEntries([]); return; }
-    const data = await request<{ entries: CareEntry[] }>('/nursing/care-observations?residentId=' + encodeURIComponent(selected));
-    setEntries(data.entries);
-  }, [request, selected]);
+  useEffect(() => { void refresh(); }, [refresh]);
+
   useEffect(() => {
-    setLoading(true);
-    void load().catch(e => setMessage(String(e.message || e))).finally(() => setLoading(false));
-  }, [load]);
-  useEffect(() => { void loadEntries().catch(e => setMessage(String(e.message || e))); }, [loadEntries]);
+    let active = true;
+    setEntries([]);
+    if (!selected) { setEntryLoading(false); return () => { active = false; }; }
+    setEntryLoading(true);
+    void request<{ entries: CareEntry[] }>('/nursing/care-observations?residentId=' + encodeURIComponent(selected))
+      .then(result => { if (active) setEntries(result.entries); })
+      .catch(e => { if (active) setError(errorText(e)); })
+      .finally(() => { if (active) setEntryLoading(false); });
+    return () => { active = false; };
+  }, [request, selected]);
+
+  function chooseResident(id: string) {
+    if (selected !== id) { setSelected(id); setForm(emptyForm); setShared(false); }
+    setError(''); setMessage('');
+  }
+  function goTo(next: Tab) { setTab(next); setError(''); setMessage(''); }
+
   async function save() {
-    setMessage('');
-    if (!selected || !form.activity.trim()) { setMessage('Choose a resident and enter an activity.'); return; }
+    setError(''); setMessage('');
+    if (!selected || !form.activity.trim()) { setError('Choose a resident and enter an activity.'); return; }
     const data: Record<string, unknown> = { residentId: selected, activity: form.activity.trim(), note: form.note.trim(), shared };
     for (const field of fields.filter(item => item.numeric)) {
       const value = form[field.key].trim();
-      if (value) {
-        const number = Number(value);
-        if (!Number.isFinite(number) || number <= 0) { setMessage('Enter a positive number for ' + field.label + '.'); return; }
-        if (field.key !== 'temperature' && !Number.isInteger(number)) {
-          setMessage('Enter a whole number for ' + field.label + '.'); return;
-        }
-        if (field.key === 'oxygen' && number > 100) { setMessage('Oxygen must be 100% or less.'); return; }
-        data[field.key] = number;
+      if (!value) continue;
+      const number = Number(value);
+      if (!Number.isFinite(number) || number <= 0 || (field.key !== 'temperature' && !Number.isInteger(number))) {
+        setError('Check ' + field.label + '.'); return;
       }
+      if (field.key === 'oxygen' && number > 100) { setError('Oxygen must be 100% or less.'); return; }
+      data[field.key] = number;
     }
-    if (!!form.systolic !== !!form.diastolic) { setMessage('Enter both blood pressure values.'); return; }
+    if (!!form.systolic.trim() !== !!form.diastolic.trim()) { setError('Enter both blood pressure values.'); return; }
     setBusy(true);
     try {
-      await request('/nursing/care-observations', 'POST', data);
-      setForm(emptyForm); setShared(false); setMessage('Care entry saved.'); await loadEntries();
-    } catch (e) { setMessage(e instanceof Error ? e.message : 'Could not save the entry.'); }
+      const result = await request<{ entry: CareEntry }>('/nursing/care-observations', 'POST', data);
+      setEntries(old => [result.entry, ...old]); setForm(emptyForm); setShared(false); setMessage('Care entry saved.');
+    } catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
   }
+
   async function completeTask(id: string) {
-    setBusy(true); setMessage('');
-    try { await request('/nursing/tasks/' + encodeURIComponent(id) + '/status', 'PATCH', { status: 'COMPLETED' }); await load(); setMessage('Task completed.'); }
-    catch (e) { setMessage(e instanceof Error ? e.message : 'Could not update the task.'); }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await request('/nursing/tasks/' + encodeURIComponent(id) + '/status', 'PATCH', { status: 'COMPLETED' });
+      setTasks(old => old.filter(task => task.id !== id)); setMessage('Task completed.');
+    } catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
   }
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
-    <Text style={styles.heading}>Nursing care</Text>
-    {loading && <ActivityIndicator color="#1e6a5c" />}
-    <Text style={styles.label}>Assigned tasks</Text>
-    {!loading && !tasks.length && <Text style={styles.copy}>No open tasks assigned.</Text>}
-    {tasks.map(task => <View key={task.id} style={styles.card}>
-      <Text style={styles.label}>{task.title}</Text>
-      {task.resident && <Text style={styles.copy}>{task.resident.firstName} {task.resident.lastName}</Text>}
-      {task.type === 'CARE_TASK' && task.status !== 'COMPLETED' && <Pressable disabled={busy} onPress={() => completeTask(task.id)}><Text style={styles.link}>Mark complete</Text></Pressable>}
-    </View>)}
-    <Text style={styles.heading}>Record daily care</Text>
-    <Text style={styles.label}>Select resident</Text>
-    {residents.map(resident => <Pressable key={resident.id} accessibilityRole="button" onPress={() => { if (selected !== resident.id) { setSelected(resident.id); setEntries([]); setForm(emptyForm); setShared(false); setMessage(''); } }}>
-      <Text style={[styles.choice, selected === resident.id && styles.selected]}>{resident.firstName} {resident.lastName}</Text>
-    </Pressable>)}
-    {!!selected && <>
-      {fields.map(field => <View key={field.key}><Text style={styles.label}>{field.label}</Text>
-        <TextInput style={styles.input} value={form[field.key]} onChangeText={value => setForm(old => ({ ...old, [field.key]: value }))}
-          keyboardType={field.numeric ? 'decimal-pad' : 'default'} multiline={field.key === 'note'} />
-      </View>)}
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: shared }} onPress={() => setShared(!shared)}>
-        <Text style={styles.choice}>{shared ? '☑' : '☐'} Share this entry with the resident</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={save}>
-        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Save care entry</Text>}
-      </Pressable>
-      <Text style={styles.label}>Recent entries</Text>
-      {entries.map(entry => <EntryCard key={entry.id} entry={entry} />)}
-    </>}
-    {!!message && <Text accessibilityRole="alert" style={styles.copy}>{message}</Text>}
-  </ScrollView>;
+  async function updateHelp(id: string, status: 'ACKNOWLEDGED' | 'RESOLVED') {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await request('/nursing/assistance-requests/' + encodeURIComponent(id), 'PATCH', { status });
+      setHelp(old => status === 'RESOLVED' ? old.filter(item => item.id !== id) : old.map(item => item.id === id ? { ...item, status } : item));
+      setMessage(status === 'RESOLVED' ? 'Request resolved.' : 'Request acknowledged.');
+    } catch (e) { setError(errorText(e)); }
+    finally { setBusy(false); }
+  }
+
+  return <View style={styles.screen}>
+    <View style={styles.header}><Text style={styles.brand}>♥  SMART CARE HOME</Text><Text style={styles.headerTitle}>Nursing workspace</Text></View>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      {!!message && <Text accessibilityRole="alert" style={styles.notice}>{message}</Text>}
+      {loading && <ActivityIndicator color="#1e6a5c" />}
+      {tab === 'Overview' && <>
+        <Text style={styles.heading}>Today’s care</Text>
+        <Text style={styles.copy}>Your care tasks and requests at a glance.</Text>
+        <View style={styles.metrics}>
+          {[['Residents', residents.length], ['Open tasks', tasks.filter(t => t.type === 'CARE_TASK').length], ['Help requests', help.length]].map(([label, count]) =>
+            <View key={String(label)} style={styles.metric}><Text style={styles.number}>{count}</Text><Text style={styles.small}>{label}</Text></View>)}
+        </View>
+        <View style={styles.row}><Text style={styles.section}>Assistance requests</Text><Pressable onPress={refresh}><Text style={styles.link}>Refresh</Text></Pressable></View>
+        {!loading && !help.length && <Text style={styles.copy}>No open assistance requests.</Text>}
+        {help.map(item => <View key={item.id} style={styles.card}>
+          <Text style={styles.label}>{nameOf(item.resident)}</Text>
+          <Text style={styles.small}>{item.resident.room?.number ?? 'Room unassigned'} · {item.status}</Text>
+          {!!item.message && <Text style={styles.copy}>{item.message}</Text>}
+          <Pressable disabled={busy} onPress={() => updateHelp(item.id, item.status === 'OPEN' ? 'ACKNOWLEDGED' : 'RESOLVED')}>
+            <Text style={styles.link}>{item.status === 'OPEN' ? 'Acknowledge' : 'Resolve request'}</Text>
+          </Pressable>
+        </View>)}
+        <Pressable style={styles.button} onPress={() => goTo('Record')}><Text style={styles.buttonText}>Record daily care</Text></Pressable>
+      </>}
+      {tab === 'Tasks' && <>
+        <View style={styles.row}><Text style={styles.heading}>Assigned tasks</Text><Pressable onPress={refresh}><Text style={styles.link}>Refresh</Text></Pressable></View>
+        {!loading && !tasks.length && <Text style={styles.copy}>No open tasks assigned.</Text>}
+        {tasks.map(task => <View key={task.id} style={styles.card}>
+          <Text style={styles.label}>{task.title}</Text>
+          {!!task.resident && <Text style={styles.copy}>{nameOf(task.resident)}</Text>}
+          <Text style={styles.small}>{task.status.replaceAll('_', ' ')}{task.dueAt ? ' · ' + new Date(task.dueAt).toLocaleString() : ''}</Text>
+          {task.type === 'CARE_TASK' && <Pressable disabled={busy} onPress={() => completeTask(task.id)}><Text style={styles.link}>Mark complete</Text></Pressable>}
+        </View>)}
+      </>}
+      {tab === 'Record' && <>
+        <Text style={styles.heading}>Record daily care</Text>
+        <Text style={styles.label}>Select resident</Text>
+        {residents.map(resident => <Pressable key={resident.id} accessibilityRole="button" onPress={() => chooseResident(resident.id)}
+          style={[styles.choice, selected === resident.id && styles.selected]}>
+          <Text style={styles.label}>{nameOf(resident)}</Text><Text style={styles.small}>{resident.room?.number ?? 'Room unassigned'}</Text>
+        </Pressable>)}
+        {!!selected && <>
+          <Text style={styles.section}>Care entry</Text>
+          {fields.map(field => <View key={field.key}><Text style={styles.label}>{field.label}</Text>
+            <TextInput accessibilityLabel={field.label} style={styles.input} value={form[field.key]}
+              onChangeText={value => setForm(old => ({ ...old, [field.key]: value }))}
+              keyboardType={field.numeric ? 'decimal-pad' : 'default'} multiline={field.key === 'note'} />
+          </View>)}
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: shared }} onPress={() => setShared(!shared)}>
+            <Text style={styles.choiceText}>{shared ? '☑' : '☐'} Share with the resident and linked family</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={save}>
+            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Save care entry</Text>}
+          </Pressable>
+          <Text style={styles.section}>Recent entries</Text>
+          {entryLoading && <ActivityIndicator color="#1e6a5c" />}
+          {!entryLoading && !entries.length && <Text style={styles.copy}>No entries yet.</Text>}
+          {entries.map(entry => <EntryCard key={entry.id} entry={entry} />)}
+        </>}
+      </>}
+    </ScrollView>
+    <View style={styles.nav}>{tabs.map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: tab === item }}
+      style={[styles.navItem, tab === item && styles.selected]} onPress={() => goTo(item)}>
+      <Text style={styles.label}>{item}</Text>
+    </Pressable>)}</View>
+  </View>;
 }
+
 const styles = StyleSheet.create({
-  page: { padding: 20, gap: 12, backgroundColor: '#f8f8f2' },
-  heading: { color: '#193c35', fontSize: 26, fontWeight: '600' },
+  screen: { flex: 1, backgroundColor: '#f8f8f2' },
+  header: { backgroundColor: '#173f37', padding: 20, gap: 6 },
+  brand: { color: '#dcebba', fontSize: 11, fontWeight: '700' },
+  headerTitle: { color: '#fff', fontSize: 22, fontWeight: '600' },
+  page: { padding: 20, gap: 12 },
+  heading: { color: '#193c35', fontSize: 28, fontWeight: '600' },
+  section: { color: '#193c35', fontSize: 20, fontWeight: '600' },
   label: { color: '#193c35', fontSize: 15, fontWeight: '600' },
   copy: { color: '#405c50', fontSize: 15 },
+  small: { color: '#657a70', fontSize: 13 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  metrics: { flexDirection: 'row', gap: 8 },
+  metric: { flex: 1, backgroundColor: '#e5efe3', borderRadius: 10, padding: 10 },
+  number: { color: '#193c35', fontSize: 24, fontWeight: '600' },
   card: { backgroundColor: '#fff', padding: 14, borderRadius: 10, gap: 6 },
-  input: { backgroundColor: '#fff', borderColor: '#dce5dc', borderWidth: 1, borderRadius: 8, padding: 10 },
-  choice: { padding: 10, color: '#405c50', backgroundColor: '#fff', borderRadius: 8 },
-  selected: { backgroundColor: '#dcebdc', color: '#193c35' },
+  input: { backgroundColor: '#fff', borderColor: '#dce5dc', borderWidth: 1, borderRadius: 8, padding: 10, color: '#193c35' },
+  choice: { backgroundColor: '#fff', padding: 10, borderRadius: 8 },
+  choiceText: { color: '#405c50', paddingVertical: 8 },
+  selected: { backgroundColor: '#dcebdc' },
   link: { color: '#1e6a5c', fontWeight: '600', paddingVertical: 6 },
   button: { backgroundColor: '#1e6a5c', padding: 14, borderRadius: 8, alignItems: 'center' },
   buttonText: { color: '#fff', fontWeight: '600' },
+  nav: { flexDirection: 'row', padding: 10, gap: 8, backgroundColor: '#fff' },
+  navItem: { flex: 1, padding: 10, alignItems: 'center', borderRadius: 8 },
+  error: { color: '#9b5145', backgroundColor: '#f9e9e5', padding: 10, borderRadius: 8 },
+  notice: { color: '#245b49', backgroundColor: '#e5efe3', padding: 10, borderRadius: 8 },
 });

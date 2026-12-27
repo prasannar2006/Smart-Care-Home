@@ -69,6 +69,12 @@ model User {
   residentAssignments ResidentAssignment[]
   assignedCareTasks CareTask[] @relation("CareTaskAssignee")
   careObservations CareObservation[]
+  medicalRecords MedicalRecord[]
+  medicationOrders MedicationOrder[]
+  medicationEvents MedicationAdministration[]
+  carePlans CarePlan[]
+  carePlanNotes CarePlanNote[]
+
 }
 
 model PasswordResetToken {
@@ -106,6 +112,9 @@ model Resident {
   careTeam       ResidentAssignment[]
   careTasks      CareTask[]
   careObservations CareObservation[]
+  medicalRecords MedicalRecord[]
+  medicationOrders MedicationOrder[]
+  carePlans CarePlan[]
 
   @@index([lastName, firstName])
 }
@@ -210,4 +219,100 @@ model AuditLog {
 
   @@index([createdAt])
   @@index([entity, entityId])
+}
+
+enum MedicationOrderStatus {
+  ACTIVE
+  ENDED
+}
+
+enum AdministrationOutcome {
+  GIVEN
+  NOT_GIVEN
+  DECLINED
+}
+
+enum CarePlanStatus {
+  ACTIVE
+  COMPLETED
+}
+
+model MedicalRecord {
+  id          String   @id @default(cuid())
+  residentId  String
+  authorId    String
+  resident    Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  author      User     @relation(fields: [authorId], references: [id])
+  type        String
+  findings    String
+  assessment  String?
+  plan        String?
+  recordedAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([residentId, recordedAt])
+}
+
+model MedicationOrder {
+  id               String                @id @default(cuid())
+  residentId       String
+  doctorId         String
+  resident         Resident              @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  doctor           User                  @relation(fields: [doctorId], references: [id])
+  name             String
+  dose             String
+  frequency        String
+  instructions     String?
+  startAt          DateTime
+  endAt            DateTime?
+  scheduledTimes   DateTime[]            @default([])
+  status           MedicationOrderStatus @default(ACTIVE)
+  administrations  MedicationAdministration[]
+  createdAt        DateTime              @default(now())
+
+  @@index([residentId, status])
+}
+
+model MedicationAdministration {
+  id          String                @id @default(cuid())
+  orderId     String
+  authorId    String
+  order       MedicationOrder       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  author      User                  @relation(fields: [authorId], references: [id])
+  scheduledAt DateTime
+  outcome     AdministrationOutcome
+  note        String?
+  recordedAt  DateTime              @default(now())
+
+  @@unique([orderId, scheduledAt])
+}
+
+model CarePlan {
+  id          String         @id @default(cuid())
+  residentId  String
+  doctorId    String
+  resident    Resident       @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  doctor      User           @relation(fields: [doctorId], references: [id])
+  title       String
+  goals       String
+  actions     String
+  reviewAt    DateTime?
+  status      CarePlanStatus @default(ACTIVE)
+  notes       CarePlanNote[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([residentId, status])
+}
+
+model CarePlanNote {
+  id         String   @id @default(cuid())
+  planId     String
+  authorId   String
+  plan       CarePlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  author     User     @relation(fields: [authorId], references: [id])
+  note       String
+  createdAt  DateTime @default(now())
+
+  @@index([planId, createdAt])
 }

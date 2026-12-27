@@ -3,6 +3,7 @@ import { Activity, ArrowRight, BedDouble, Check, ClipboardList, Clock3, HeartHan
 import type { CareTask, NursingDashboard as NursingData, User } from "../services/api";
 import { request } from "../services/api";
 import RoleWorkspaceShell from "../components/RoleWorkspaceShell";
+import HealthcareWorkspace from "../components/HealthcareWorkspace";
 
 const navItems = [
   { label: "Shift overview", icon: Activity },
@@ -10,6 +11,7 @@ const navItems = [
   { label: "Care tasks", icon: ClipboardList },
   { label: "Team & roles", icon: Users },
   { label: "Handover", icon: Clock3 },
+  { label: "Healthcare", icon: Activity },
 ];
 type NursingPage = typeof navItems[number]["label"];
 const initials = (first: string, last: string) => `${first[0] ?? ""}${last[0] ?? ""}`.toUpperCase();
@@ -36,6 +38,7 @@ export default function NursingManagerDashboard({ user, onLogout }: { user: User
   return <RoleWorkspaceShell name={user.name} role="Nursing manager" workspace="Nursing manager workspace" activeItem={page} navItems={navItems} onNavigate={item => setPage(item as NursingPage)} onLogout={onLogout}>
     <div className="role-page-heading"><div><div className="eyebrow">LAKSHMI, NEPAL · DAY SHIFT</div><h1>{page === "Shift overview" ? `Good morning, ${user.name.split(" ")[0]}.` : page}</h1><p>{page === "Shift overview" ? "Your shift is ready. Let’s make every moment count." : page === "Residents" ? "Residents currently receiving care in your home." : page === "Care tasks" ? "The care activities due during your shift." : page === "Team & roles" ? "Care staff available across the home." : "Prepare and review notes for the next shift."}</p></div><button className="secondary-button" onClick={load}><RefreshCw size={13} /> Refresh</button></div>
     {error && <div className="inline-error" role="alert">{error}</div>}
+    {page === "Healthcare" && <HealthcareWorkspace role="NURSE" />}
     {!data ? <div className="skeleton" /> : <>
       {page === "Shift overview" && <>
         <section className="role-welcome nursing-welcome"><div><div className="eyebrow light">DAY SHIFT · 07:00–19:00</div><h2>Small moments. Meaningful care.</h2><p>Your team is ready to help residents feel safe, seen and supported.</p></div><div className="shift-progress"><span>Shift progress</span><strong>{data.metrics.tasksRemaining} tasks to complete</strong><div><i style={{ width: `${data.tasks.length ? Math.max(12, 100 - data.metrics.tasksRemaining * 15) : 100}%` }} /></div></div></section>

@@ -3,12 +3,14 @@ import { Activity, ArrowRight, CalendarDays, Check, ClipboardCheck, HeartPulse, 
 import type { User, CareTask, DoctorDashboard as DoctorData } from "../services/api";
 import { request } from "../services/api";
 import RoleWorkspaceShell from "../components/RoleWorkspaceShell";
+import HealthcareWorkspace from "../components/HealthcareWorkspace";
 
 const navItems = [
   { label: "My overview", icon: Activity },
   { label: "My residents", icon: UserRound },
   { label: "Appointments", icon: CalendarDays },
   { label: "Care plans", icon: ClipboardCheck },
+  { label: "Healthcare", icon: HeartPulse },
 ];
 type DoctorPage = typeof navItems[number]["label"];
 
@@ -36,6 +38,8 @@ export default function DoctorDashboard({ user, onLogout }: { user: User; onLogo
   return <RoleWorkspaceShell name={user.name} role="Doctor" workspace="Doctor workspace" activeItem={page} navItems={navItems} onNavigate={item => setPage(item as DoctorPage)} onLogout={onLogout}>
     <div className="role-page-heading"><div><div className="eyebrow">YOUR CARE WORKSPACE</div><h1>{page === "My overview" ? "Every detail. Better care." : page}</h1><p>{page === "My overview" ? "Your residents, appointments and clinical reviews in one place." : page === "My residents" ? "Residents assigned to your care team." : page === "Appointments" ? "Today’s consultations and follow-ups." : "Care plans waiting for your review."}</p></div><button className="secondary-button" onClick={load}><RefreshCw size={13} /> Refresh</button></div>
     {error && <div className="inline-error" role="alert">{error}</div>}
+    {page === "Healthcare" && <HealthcareWorkspace role="DOCTOR" /> }
+    {page === "Care plans" && <HealthcareWorkspace role="DOCTOR" initialTab="Care plans" />}
     {!data ? <div className="skeleton" /> : <>
       {page === "My overview" && <>
         <section className="role-welcome doctor-welcome"><div><div className="eyebrow light">DOCTOR WORKSPACE</div><h2>Every detail. Better care.</h2><p>Resident records, appointments and clinical reviews, together.</p></div><div className="role-welcome-icon"><Stethoscope size={22} /></div></section>
@@ -58,7 +62,6 @@ export default function DoctorDashboard({ user, onLogout }: { user: User; onLogo
       </>}
       {page === "My residents" && <section className="panel role-panel"><PanelHeader title="My residents" subtitle={`${data.assignedResidents.length} active residents assigned to your care team`} /><ResidentList residents={data.assignedResidents} empty="No residents are assigned to your account yet." /></section>}
       {page === "Appointments" && <section className="panel role-panel"><PanelHeader title="Today’s appointments" subtitle="Review your schedule and mark completed visits" /><TaskList tasks={data.appointmentsToday} actionLabel="Complete" onAction={updateTask} updating={updating} empty="No appointments scheduled for today." showTime /></section>}
-      {page === "Care plans" && <div className="role-dashboard-grid"><section className="panel role-panel"><PanelHeader title="Care plans to review" subtitle="Review the current goals and record your follow-up" /><TaskList tasks={data.carePlans} actionLabel="Complete" onAction={updateTask} updating={updating} empty="No care plans are due for review." /></section><section className="panel role-panel"><PanelHeader title="Clinical review queue" subtitle="Review recent observations and notes" /><TaskList tasks={data.clinicalReviews} actionLabel="Mark reviewed" onAction={updateTask} updating={updating} empty="Your review queue is clear." /></section></div>}
     </>}
   </RoleWorkspaceShell>;
 }

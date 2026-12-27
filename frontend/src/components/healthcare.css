@@ -1,0 +1,25 @@
+.health-workspace { display: grid; gap: 14px; }
+.health-toolbar, .health-heading, .health-actions, .health-schedule { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.health-toolbar label, .health-form label { display: grid; gap: 6px; color: #36594b; font-size: 13px; font-weight: 600; }
+.health-toolbar select, .health-form input, .health-form select, .health-form textarea { background: white; color: #244537; border: 1px solid #d8e4d9; border-radius: 7px; padding: 10px; font: inherit; min-width: 0; }
+.health-toolbar select { min-width: min(320px, 75vw); }
+.health-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.health-tabs button { border: 1px solid #dce7dc; border-radius: 7px; padding: 9px 12px; background: #fff; color: #436657; }
+.health-tabs button[aria-selected=true] { background: #216c5d; color: white; border-color: #216c5d; }
+.health-panel { padding: 20px; }
+.health-heading h2 { margin: 0; color: #244c3c; font-family: 'Playfair Display', Georgia, serif; font-weight: 500; }
+.health-heading p, .health-empty { color: #687c70; font-size: 14px; }
+.health-entry { border-top: 1px solid #e1e9df; padding: 15px 0; color: #365448; overflow-wrap: anywhere; }
+.health-entry strong { display: block; font-size: 16px; }
+.health-entry small { color: #687c70; font-size: 12px; }
+.health-entry p { font-size: 14px; line-height: 1.5; margin: 8px 0; white-space: pre-wrap; }
+.health-schedule { padding: 8px 0; font-size: 13px; }
+.health-form { display: grid; gap: 12px; max-height: 70vh; overflow: auto; padding: 2px; }
+.health-form textarea { min-height: 70px; resize: vertical; }
+.health-form p { font-size: 13px; color: #62776a; margin: 0; }
+.health-actions { justify-content: flex-end; }
+.health-notice { color: #216c5d; font-size: 14px; }
+.health-trend { margin: 14px 0; padding: 14px; background: #f3f7f0; border: 1px solid #dce7dc; border-radius: 9px; color: #365448; }
+.health-trend svg { display: block; width: 100%; max-width: 550px; height: auto; margin: 10px auto; }
+.health-trend select { background: white; border: 1px solid #d8e4d9; border-radius: 6px; padding: 6px; color: #365448; }
+.health-trend small { color: #687c70; }

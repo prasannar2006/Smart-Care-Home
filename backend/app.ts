@@ -5,6 +5,7 @@ import { clientOrigin } from "./config/env";
 import authRoutes from "./routes/auth.routes";
 import adminRoutes from "./routes/admin.routes";
 import doctorRoutes from "./routes/doctor.routes";
+import healthcareRoutes from "./routes/healthcare.routes";
 import residentRoutes from "./routes/resident.routes";
 import nursingRoutes from "./routes/nursing.routes";
 import { familyCareObservations } from "./routes/care-observations.routes";
@@ -18,6 +19,7 @@ app.get("/api/health", (_req, res) => res.json({ status: "ok", service: "smart-c
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/doctor", doctorRoutes);
+app.use("/api/healthcare", healthcareRoutes);
 app.use("/api/resident", residentRoutes);
 app.use("/api/nursing", nursingRoutes);
 app.use("/api/family", familyCareObservations);

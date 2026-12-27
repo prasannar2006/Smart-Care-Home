@@ -139,6 +139,27 @@ async function main() {
     });
   }
 
+  // Fictional Sprint 6 examples for local demonstrations.
+  await prisma.medicalRecord.upsert({
+    where: { id: "seed-medical-kamala" }, update: {},
+    create: { id: "seed-medical-kamala", residentId: kamala.id, authorId: doctor.id,
+      type: "CONSULTATION", findings: "Fictional routine consultation recorded for the demonstration.",
+      plan: "Review the resident's care goals at the next scheduled visit." },
+  });
+  await prisma.carePlan.upsert({
+    where: { id: "seed-plan-kamala" }, update: {},
+    create: { id: "seed-plan-kamala", residentId: kamala.id, doctorId: doctor.id,
+      title: "Daily wellbeing support", goals: "Support the resident's preferred daily routine.",
+      actions: "Record daily wellbeing observations and review at the next visit.", reviewAt: inMinutes(10080) },
+  });
+  await prisma.medicationOrder.upsert({
+    where: { id: "seed-order-kamala" }, update: {},
+    create: { id: "seed-order-kamala", residentId: kamala.id, doctorId: doctor.id,
+      name: "Fictional demonstration order", dose: "Example only", frequency: "One scheduled entry",
+      startAt: inMinutes(10), scheduledTimes: [inMinutes(20)],
+      instructions: "Demonstration data only. No clinical use." },
+  });
+
   if (!(await prisma.auditLog.count())) {
     await prisma.auditLog.create({
       data: { actorId: admin.id, action: "SYSTEM_SEEDED", entity: "System", summary: "Admin workspace initialized with sample records." },

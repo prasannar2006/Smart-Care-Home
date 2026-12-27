@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Smart Care Home Nursing",
+    "slug": "smart-care-home-nursing",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}

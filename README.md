@@ -65,7 +65,7 @@ Start the backend first with `npm run dev:backend`. In another terminal, start E
 npm run dev:mobile
 ```
 
-Press `a` to open an Android emulator or `i` to open an iOS simulator. To use Expo Go on a physical phone, copy `mobile/.env.example` to `mobile/.env`, replace the example host with your computer's LAN IP, keep the phone and computer on the same Wi-Fi network, and scan the QR code Expo displays.
+Press `a` to open an Android emulator or `i` to open an iOS simulator. For a physical phone, keep the phone and computer on the same Wi-Fi network and scan the QR code in Expo Go. The start script detects the computer's local address each time. Set `EXPO_PUBLIC_API_URL` in `mobile/.env` only when you need to override the address.
 
 You can also preview in a browser with `npm run dev:mobile:web` or press `w` in the Expo terminal. The browser preview stores its session token in browser storage; iOS and Android store it in device secure storage.
 
@@ -98,3 +98,38 @@ The project proposal describes later healthcare and family communication increme
 The API runs on port 4000. Login is `POST /api/auth/login`; protected admin endpoints are under `/api/admin`, and resident mobile endpoints are under `/api/resident`. The clients send JWTs as bearer tokens. `GET /api/health` reports API availability.
 
 This is an academic prototype. Do not enter real resident/medical data or expose it to the public internet. Configure a strong `JWT_SECRET`, HTTPS, backups, and deployment-specific secrets before any shared deployment.
+
+## Account onboarding and password recovery
+
+The website and resident mobile app support first-login password changes and email reset codes. Newly created residents require an email address. Adding a resident or team member generates a unique temporary password and sends the login details. Use **Send login** in the admin tables to issue a new temporary password if delivery fails. This invalidates existing sessions for that account.
+
+Existing accounts keep their current passwords and are not forced to change them by the migration. Newly seeded accounts require a change on first login. Reseeding does not reset existing passwords.
+
+### Email setup
+
+For local development, the default is a private file outbox in `backend/.mail-outbox/`. Open the JSON files locally to read the captured messages. They contain temporary passwords or reset codes. The folder is ignored by Git. Remove captured messages when no longer needed.
+
+To deliver real emails, edit your private `backend/.env` and set these values using your mail provider’s SMTP settings.
+
+```dotenv
+MAIL_MODE="smtp"
+SMTP_HOST="your_smtp_host"
+SMTP_PORT=587
+SMTP_USER="your_smtp_username"
+SMTP_PASSWORD="your_smtp_password"
+MAIL_FROM="Smart Care Home <your_verified_sender@example.com>"
+```
+
+Restart the backend after changing these settings. Port 465 uses implicit TLS and other ports require STARTTLS. Use a verified sender and a provider authorized to send to your recipients. No real emails are sent in outbox mode.
+
+On an existing database, apply the new migration and regenerate the Prisma client before restarting.
+
+```sh
+npm --workspace backend exec -- prisma migrate deploy
+npm run db:generate
+npm run dev:all
+```
+
+Reset codes expire after 30 minutes and can be used once. A password change or reset invalidates previous sessions. The prototype’s rate limits are per API process. Before deployment, use a shared rate-limit store, HTTPS and a production mail delivery service. Avoid real resident data in the local prototype.
+
+See [next week’s work](docs/next-week-work.md) for the submission points.

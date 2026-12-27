@@ -12,6 +12,7 @@ async function main() {
       name: "Site Administrator",
       email: "admin@smartcarehome.local",
       passwordHash,
+      mustChangePassword: true,
       role: Role.ADMIN,
     },
   });
@@ -25,7 +26,7 @@ async function main() {
     await prisma.user.upsert({
       where: { email: person.email },
       update: {},
-      create: { ...person, passwordHash, status: "ACTIVE" },
+      create: { ...person, passwordHash, mustChangePassword: true, status: "ACTIVE" },
     });
   }
 
@@ -37,6 +38,7 @@ async function main() {
       email: "kamala.sharma@resident.smartcarehome.local",
       passwordHash,
       role: Role.RESIDENT,
+      mustChangePassword: true,
     },
   });
 

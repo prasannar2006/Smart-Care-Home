@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import CareUpdates, { type CareEntry } from './CareUpdates';
+import AccountAccess from './AccountAccess';
 
 type Appointment = {
   id: string;
@@ -36,7 +37,11 @@ type ResidentDashboard = {
 };
 type Tab = 'Home' | 'Appointments' | 'Updates' | 'Help';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? Platform.select({ android: 'http://10.0.2.2:4000/api', default: 'http://localhost:4000/api' })!;
+const devHost = process.env.EXPO_PUBLIC_DEV_HOST;
+const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'web'
+  ? 'http://localhost:4000/api'
+  : devHost ? `http://${devHost}:4000/api`
+  : Platform.select({ android: 'http://10.0.2.2:4000/api', default: 'http://localhost:4000/api' })!);
 const TOKEN_KEY = 'smartcare-resident-token';
 const COLORS = { ink: '#193c35', green: '#1e6a5c', deep: '#173f37', muted: '#74847c', paper: '#f8f8f2', white: '#ffffff', line: '#e7ebe3', pale: '#eaf1e7', amber: '#f4e9c7', red: '#9b5145' };
 
@@ -70,6 +75,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('Home');
   const [email, setEmail] = useState('kamala.sharma@resident.smartcarehome.local');
   const [password, setPassword] = useState('');
+  const [accessMode, setAccessMode] = useState<'change' | 'reset' | null>(null);
+  const [temporaryToken, setTemporaryToken] = useState('');
   const [helpNote, setHelpNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -103,7 +110,8 @@ export default function App() {
   async function signIn() {
     setError(''); setNotice(''); setBusy(true);
     try {
-      const result = await api<{ token: string }>('/auth/login', undefined, 'POST', { email: email.trim(), password, role: 'RESIDENT' });
+      const result = await api<{ token: string; requiresPasswordChange: boolean }>('/auth/login', undefined, 'POST', { email: email.trim(), password, role: 'RESIDENT' });
+      if (result.requiresPasswordChange) { setTemporaryToken(result.token); setAccessMode('change'); return; }
       await writeToken(result.token);
       setToken(result.token); setPassword('');
       await loadDashboard(result.token);
@@ -146,7 +154,16 @@ export default function App() {
   }
 
   if (starting) return <Centered><ActivityIndicator color={COLORS.green} size="large" /><Text style={styles.loadingText}>Opening your care space…</Text></Centered>;
-  if (!token || !dashboard) return <Login email={email} setEmail={setEmail} password={password} setPassword={setPassword} busy={busy} error={error} onSignIn={signIn} />;
+  if (accessMode) return <AccountAccess mode={accessMode} temporaryToken={temporaryToken} currentPassword={password}
+    request={api} onBack={() => { setAccessMode(null); setTemporaryToken(''); setPassword(''); }}
+    onDone={async (newToken) => {
+      setAccessMode(null); setTemporaryToken(''); setPassword('');
+      if (newToken) {
+        await writeToken(newToken); setToken(newToken);
+        try { await loadDashboard(newToken); } catch (e) { setError(messageOf(e)); }
+      } else setError('Password reset. Please sign in.');
+    }} />;
+  if (!token || !dashboard) return <Login email={email} setEmail={setEmail} password={password} setPassword={setPassword} busy={busy} error={error} onSignIn={signIn} onForgot={() => { setError(''); setAccessMode('reset'); }} />;
 
   const firstName = dashboard.resident.firstName;
   const nextAppointment = dashboard.appointments[0];
@@ -225,7 +242,7 @@ export default function App() {
   </SafeAreaView>;
 }
 
-function Login({ email, setEmail, password, setPassword, busy, error, onSignIn }: { email: string; setEmail: (value: string) => void; password: string; setPassword: (value: string) => void; busy: boolean; error: string; onSignIn: () => void }) {
+function Login({ email, setEmail, password, setPassword, busy, error, onSignIn, onForgot }: { email: string; setEmail: (value: string) => void; password: string; setPassword: (value: string) => void; busy: boolean; error: string; onSignIn: () => void; onForgot: () => void }) {
   return <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" />
     <KeyboardAvoidingView style={styles.loginScreen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -237,6 +254,7 @@ function Login({ email, setEmail, password, setPassword, busy, error, onSignIn }
         <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" placeholder="Your invited email" placeholderTextColor="#92a097" style={styles.input} accessibilityLabel="Email address" />
         <Text style={styles.fieldLabel}>Password</Text>
         <TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="password" placeholder="Enter your password" placeholderTextColor="#92a097" style={styles.input} accessibilityLabel="Password" onSubmitEditing={onSignIn} />
+        <Pressable accessibilityRole="button" onPress={onForgot}><Text style={styles.link}>Forgot password?</Text></Pressable>
         {error ? <Text accessibilityRole="alert" style={styles.loginError}>{error}</Text> : null}
         <Pressable accessibilityRole="button" style={({ pressed }) => [styles.loginButton, pressed && styles.pressed, busy && styles.disabled]} disabled={busy} onPress={onSignIn}>
           {busy ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.loginButtonText}>Sign in</Text>}

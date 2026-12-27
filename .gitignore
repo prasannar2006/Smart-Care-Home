@@ -8,3 +8,6 @@ coverage/
 *.log
 .DS_Store
 backend/database/dev.db
+
+# Local development emails contain temporary credentials
+.mail-outbox/

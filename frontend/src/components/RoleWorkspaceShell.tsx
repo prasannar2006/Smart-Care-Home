@@ -3,7 +3,7 @@ import { Heart, LogOut, Menu } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Modal from "./Modal";
 import Field from "./Field";
-import { request } from "../services/api";
+import { setToken, request } from "../services/api";
 
 export type WorkspaceNavItem = { label: string; icon: LucideIcon };
 
@@ -54,8 +54,8 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
     if (data.newPassword !== data.confirmPassword) { setError("The new passwords don’t match."); return; }
     setBusy(true);
     try {
-      const result = await request<{ message: string }>("/auth/change-password", { method: "POST", body: JSON.stringify({ currentPassword: data.currentPassword, newPassword: data.newPassword }) });
-      setSuccess(result.message); form.reset();
+      const result = await request<{ message: string; token: string }>("/auth/change-password", { method: "POST", body: JSON.stringify({ currentPassword: data.currentPassword, newPassword: data.newPassword }) });
+      setToken(result.token); setSuccess(result.message); form.reset();
     } catch (e) { setError(e instanceof Error ? e.message : "Could not update your password."); }
     finally { setBusy(false); }
   }

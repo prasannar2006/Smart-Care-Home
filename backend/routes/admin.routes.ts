@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "../config/database";
 import { adminAccess, asyncRoute, type AuthRequest } from "../middleware/auth";
 import { writeAudit } from "../services/audit";
+import { deliverWelcome, temporaryPassword } from "../services/account-security";
 
 const router = Router();
 const fail = (res: Response, status: number, error: string) => res.status(status).json({ error });
@@ -58,24 +59,62 @@ const residentData = (body: z.infer<typeof residentInput>) => ({
 router.post("/residents", ...adminAccess, asyncRoute(async (req, res) => {
   const parsed = residentInput.safeParse(req.body);
   if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? "Check the resident details.");
-  const resident = await prisma.resident.create({ data: residentData(parsed.data), include: { room: true } });
-  await writeAudit(req.user!.sub, "RESIDENT_CREATED", "Resident", resident.id, `Added ${resident.firstName} ${resident.lastName}.`);
-  return res.status(201).json({ resident });
+  const email = parsed.data.email?.toLowerCase();
+  if (!email) return fail(res, 400, "An email address is required to create the resident login.");
+  const password = temporaryPassword();
+  const passwordHash = await bcrypt.hash(password, 12);
+  try {
+    const resident = await prisma.$transaction(async tx => {
+      const user = await tx.user.create({ data: {
+        name: parsed.data.firstName + " " + parsed.data.lastName, email, passwordHash, role: Role.RESIDENT,
+        mustChangePassword: true, status: parsed.data.status === ResidentStatus.INACTIVE ? AccountStatus.INACTIVE : AccountStatus.ACTIVE,
+      } });
+      const record = await tx.resident.create({ data: { ...residentData(parsed.data), email, userId: user.id }, include: { room: true } });
+      await tx.auditLog.create({ data: { actorId: req.user!.sub, action: "RESIDENT_CREATED", entity: "Resident", entityId: record.id, summary: `Added ${record.firstName} ${record.lastName}.` } });
+      return record;
+    });
+    const emailDelivered = await deliverWelcome(email, password, "RESIDENT");
+    return res.status(201).json({ resident, emailDelivered });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return fail(res, 409, "An account with this email already exists.");
+    throw error;
+  }
 }));
 
 router.put("/residents/:id", ...adminAccess, asyncRoute(async (req, res) => {
   const parsed = residentInput.safeParse(req.body);
   if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? "Check the resident details.");
   try {
-    const resident = await prisma.resident.update({ where: { id: String(req.params.id) }, data: residentData(parsed.data), include: { room: true } });
+    const resident = await prisma.$transaction(async tx => {
+      const current = await tx.resident.findUniqueOrThrow({ where: { id: String(req.params.id) } });
+      if (current.userId) {
+        if (!parsed.data.email) throw new Error("Linked residents require an email address.");
+        await tx.user.update({ where: { id: current.userId }, data: {
+          email: parsed.data.email.toLowerCase(), name: parsed.data.firstName + " " + parsed.data.lastName,
+          status: parsed.data.status === ResidentStatus.INACTIVE ? AccountStatus.INACTIVE : AccountStatus.ACTIVE,
+          sessionVersion: { increment: 1 },
+        } });
+        await tx.passwordResetToken.updateMany({ where: { userId: current.userId, usedAt: null }, data: { usedAt: new Date() } });
+      }
+      return tx.resident.update({ where: { id: current.id }, data: { ...residentData(parsed.data), email: parsed.data.email?.toLowerCase() || null }, include: { room: true } });
+    });
     await writeAudit(req.user!.sub, "RESIDENT_UPDATED", "Resident", resident.id, `Updated ${resident.firstName} ${resident.lastName}.`);
     return res.json({ resident });
-  } catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") return fail(res, 404, "Resident not found."); throw error; }
+  } catch (error) {
+    if (error instanceof Error && error.message === "Linked residents require an email address.") return fail(res, 400, error.message);
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return fail(res, 409, "An account with this email already exists.");
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") return fail(res, 404, "Resident not found.");
+    throw error;
+  }
 }));
 
 router.delete("/residents/:id", ...adminAccess, asyncRoute(async (req, res) => {
   try {
-    const resident = await prisma.resident.update({ where: { id: String(req.params.id) }, data: { status: ResidentStatus.INACTIVE, roomId: null } });
+    const resident = await prisma.$transaction(async tx => {
+      const record = await tx.resident.update({ where: { id: String(req.params.id) }, data: { status: ResidentStatus.INACTIVE, roomId: null } });
+      if (record.userId) await tx.user.update({ where: { id: record.userId }, data: { status: AccountStatus.INACTIVE, sessionVersion: { increment: 1 } } });
+      return record;
+    });
     await writeAudit(req.user!.sub, "RESIDENT_ARCHIVED", "Resident", resident.id, `Archived ${resident.firstName} ${resident.lastName}.`);
     return res.json({ message: "Resident archived." });
   } catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") return fail(res, 404, "Resident not found."); throw error; }
@@ -92,13 +131,15 @@ router.get("/users", ...adminAccess, asyncRoute(async (req, res) => {
 
 const userInput = z.object({ name: z.string().trim().min(2).max(100), email: z.string().trim().email().max(180), role: z.enum([Role.DOCTOR, Role.NURSE, Role.FAMILY]), status: z.nativeEnum(AccountStatus).optional(), password: z.string().min(8).optional() });
 router.post("/users", ...adminAccess, asyncRoute(async (req, res) => {
-  const parsed = userInput.extend({ password: z.string().min(8) }).safeParse(req.body);
+  const parsed = userInput.omit({ password: true }).safeParse(req.body);
   if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? "Check the account details.");
-  const { password, ...data } = parsed.data;
+  const password = temporaryPassword();
+  const data = parsed.data;
   try {
-    const user = await prisma.user.create({ data: { ...data, email: data.email.toLowerCase(), passwordHash: await bcrypt.hash(password, 12) }, select: { id: true, name: true, email: true, role: true, status: true, createdAt: true } });
+    const user = await prisma.user.create({ data: { ...data, email: data.email.toLowerCase(), passwordHash: await bcrypt.hash(password, 12), mustChangePassword: true }, select: { id: true, name: true, email: true, role: true, status: true, createdAt: true } });
     await writeAudit(req.user!.sub, "USER_CREATED", "User", user.id, `Created ${user.role.toLowerCase()} account for ${user.name}.`);
-    return res.status(201).json({ user });
+    const emailDelivered = await deliverWelcome(user.email, password, user.role);
+    return res.status(201).json({ user, emailDelivered });
   } catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return fail(res, 409, "An account with this email already exists."); throw error; }
 }));
 
@@ -106,7 +147,16 @@ router.put("/users/:id", ...adminAccess, asyncRoute(async (req, res) => {
   const parsed = userInput.omit({ password: true }).extend({ status: z.nativeEnum(AccountStatus) }).safeParse(req.body);
   if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? "Check the account details.");
   try {
-    const user = await prisma.user.update({ where: { id: String(req.params.id) }, data: { ...parsed.data, email: parsed.data.email.toLowerCase() }, select: { id: true, name: true, email: true, role: true, status: true, createdAt: true } });
+    const user = await prisma.$transaction(async tx => {
+      const id = String(req.params.id);
+      const current = await tx.user.findFirst({ where: { id, role: { in: [Role.DOCTOR, Role.NURSE, Role.FAMILY] } } });
+      if (!current) throw new Prisma.PrismaClientKnownRequestError("Account not found", { code: "P2025", clientVersion: "6.12.0" });
+      const updated = await tx.user.update({ where: { id }, data: {
+        ...parsed.data, email: parsed.data.email.toLowerCase(), sessionVersion: { increment: 1 },
+      }, select: { id: true, name: true, email: true, role: true, status: true, createdAt: true } });
+      await tx.passwordResetToken.updateMany({ where: { userId: id, usedAt: null }, data: { usedAt: new Date() } });
+      return updated;
+    });
     await writeAudit(req.user!.sub, "USER_UPDATED", "User", user.id, `Updated account for ${user.name}.`);
     return res.json({ user });
   } catch (error) {
@@ -114,6 +164,43 @@ router.put("/users/:id", ...adminAccess, asyncRoute(async (req, res) => {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return fail(res, 409, "An account with this email already exists.");
     throw error;
   }
+}));
+
+router.post("/residents/:id/send-login", ...adminAccess, asyncRoute(async (req, res) => {
+  const resident = await prisma.resident.findUnique({ where: { id: String(req.params.id) } });
+  if (!resident || resident.status !== ResidentStatus.ACTIVE) return fail(res, 404, "Active resident not found.");
+  if (!resident.email) return fail(res, 400, "Add an email address first.");
+  const password = temporaryPassword();
+  const passwordHash = await bcrypt.hash(password, 12);
+  try {
+    await prisma.$transaction(async tx => {
+      if (resident.userId) {
+        await tx.user.update({ where: { id: resident.userId }, data: { passwordHash, mustChangePassword: true, sessionVersion: { increment: 1 } } });
+        await tx.passwordResetToken.updateMany({ where: { userId: resident.userId, usedAt: null }, data: { usedAt: new Date() } });
+      } else {
+        const user = await tx.user.create({ data: { name: resident.firstName + " " + resident.lastName, email: resident.email!.toLowerCase(), role: Role.RESIDENT, passwordHash, mustChangePassword: true } });
+        await tx.resident.update({ where: { id: resident.id }, data: { userId: user.id } });
+      }
+      await tx.auditLog.create({ data: { actorId: req.user!.sub, action: "RESIDENT_LOGIN_REISSUED", entity: "Resident", entityId: resident.id, summary: "Resident login reissued." } });
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return fail(res, 409, "An account with this email already exists.");
+    throw error;
+  }
+  return res.json({ emailDelivered: await deliverWelcome(resident.email, password, "RESIDENT") });
+}));
+
+router.post("/users/:id/send-login", ...adminAccess, asyncRoute(async (req, res) => {
+  const user = await prisma.user.findFirst({ where: { id: String(req.params.id), role: { in: [Role.DOCTOR, Role.NURSE, Role.FAMILY] }, status: AccountStatus.ACTIVE } });
+  if (!user) return fail(res, 404, "Active team account not found.");
+  const password = temporaryPassword();
+  const passwordHash = await bcrypt.hash(password, 12);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: true, sessionVersion: { increment: 1 } } }),
+    prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } }),
+    prisma.auditLog.create({ data: { actorId: req.user!.sub, action: "USER_LOGIN_REISSUED", entity: "User", entityId: user.id, summary: "Team login reissued." } }),
+  ]);
+  return res.json({ emailDelivered: await deliverWelcome(user.email, password, user.role) });
 }));
 
 router.get("/rooms", ...adminAccess, asyncRoute(async (_req, res) => {

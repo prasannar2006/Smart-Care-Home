@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { EntryCard, type CareEntry } from './CareUpdates';
 import NurseHealthcarePanel from './NurseHealthcarePanel';
+import NurseDutyBoard from './NurseDutyBoard';
+import { groupDuties, dutyGroups, type Duty } from './nurse-duty-utils';
 
 export type CareRequest = <T>(path: string, method?: string, data?: unknown) => Promise<T>;
 type Resident = { id: string; firstName: string; lastName: string; room?: { number: string; wing: string } | null };
-type Task = { id: string; title: string; status: string; type: string; dueAt?: string | null; resident?: Resident | null };
+type Task = Duty;
 type HelpRequest = { id: string; status: string; message?: string | null; resident: { firstName: string; lastName: string; room?: { number: string } | null } };
 type Dashboard = { residents: Resident[]; tasks: Task[] };
 type Tab = 'Overview' | 'Tasks' | 'Record' | 'Healthcare';
@@ -42,11 +44,12 @@ export default function NurseCare({ request }: { request: CareRequest }) {
   const refresh = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const [dashboard, assistance] = await Promise.all([
+      const [dashboard, assigned, assistance] = await Promise.all([
         request<Dashboard>('/nursing/dashboard'),
+        request<{ residents: Resident[] }>('/healthcare/residents'),
         request<{ requests: HelpRequest[] }>('/nursing/assistance-requests'),
       ]);
-      setResidents(dashboard.residents); setTasks(dashboard.tasks); setHelp(assistance.requests);
+      setResidents(assigned.residents); setTasks(dashboard.tasks); setHelp(assistance.requests);
     } catch (e) { setError(errorText(e)); }
     finally { setLoading(false); }
   }, [request]);
@@ -93,14 +96,16 @@ export default function NurseCare({ request }: { request: CareRequest }) {
     finally { setBusy(false); }
   }
 
-  async function completeTask(id: string) {
+  async function updateTask(id: string, status: 'IN_PROGRESS' | 'COMPLETED') {
     setBusy(true); setError(''); setMessage('');
     try {
-      await request('/nursing/tasks/' + encodeURIComponent(id) + '/status', 'PATCH', { status: 'COMPLETED' });
-      setTasks(old => old.filter(task => task.id !== id)); setMessage('Task completed.');
+      const result = await request<{ task: Task }>('/nursing/tasks/' + encodeURIComponent(id) + '/status', 'PATCH', { status });
+      setTasks(old => status === 'COMPLETED' ? old.filter(task => task.id !== id) : old.map(task => task.id === id ? result.task : task));
+      setMessage(status === 'COMPLETED' ? 'Duty completed.' : 'Duty started.');
     } catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
   }
+  const nextDuty = dutyGroups.flatMap(group => groupDuties(tasks)[group]).find(task => task.type === 'CARE_TASK');
   async function updateHelp(id: string, status: 'ACKNOWLEDGED' | 'RESOLVED') {
     setBusy(true); setError(''); setMessage('');
     try {
@@ -121,9 +126,15 @@ export default function NurseCare({ request }: { request: CareRequest }) {
         <Text style={styles.heading}>Today’s care</Text>
         <Text style={styles.copy}>Your care tasks and requests at a glance.</Text>
         <View style={styles.metrics}>
-          {[['Residents', residents.length], ['Open tasks', tasks.filter(t => t.type === 'CARE_TASK').length], ['Help requests', help.length]].map(([label, count]) =>
+          {[['Assigned residents', residents.length], ['Open tasks', tasks.filter(t => t.type === 'CARE_TASK').length], ['Help requests', help.length]].map(([label, count]) =>
             <View key={String(label)} style={styles.metric}><Text style={styles.number}>{count}</Text><Text style={styles.small}>{label}</Text></View>)}
         </View>
+        <View style={styles.row}><Text style={styles.section}>Next assigned duty</Text>
+          <Pressable onPress={() => goTo('Tasks')}><Text style={styles.link}>View duties</Text></Pressable></View>
+        {nextDuty ? <View style={styles.card}><Text style={styles.label}>{nextDuty.title}</Text>
+          {!!nextDuty.resident && <Text style={styles.copy}>{nameOf(nextDuty.resident)}</Text>}
+          <Text style={styles.small}>{nextDuty.dueAt ? new Date(nextDuty.dueAt).toLocaleString() : 'No due time'}{nextDuty.shift ? ' · ' + nextDuty.shift : ''}</Text>
+        </View> : !loading && <Text style={styles.copy}>No open care duties assigned.</Text>}
         <View style={styles.row}><Text style={styles.section}>Assistance requests</Text><Pressable onPress={refresh}><Text style={styles.link}>Refresh</Text></Pressable></View>
         {!loading && !help.length && <Text style={styles.copy}>No open assistance requests.</Text>}
         {help.map(item => <View key={item.id} style={styles.card}>
@@ -135,17 +146,10 @@ export default function NurseCare({ request }: { request: CareRequest }) {
           </Pressable>
         </View>)}
         <Pressable style={styles.button} onPress={() => goTo('Record')}><Text style={styles.buttonText}>Record daily care</Text></Pressable>
+        <Pressable style={styles.button} onPress={() => goTo('Healthcare')}><Text style={styles.buttonText}>Vitals, medication and care plans</Text></Pressable>
       </>}
-      {tab === 'Tasks' && <>
-        <View style={styles.row}><Text style={styles.heading}>Assigned tasks</Text><Pressable onPress={refresh}><Text style={styles.link}>Refresh</Text></Pressable></View>
-        {!loading && !tasks.length && <Text style={styles.copy}>No open tasks assigned.</Text>}
-        {tasks.map(task => <View key={task.id} style={styles.card}>
-          <Text style={styles.label}>{task.title}</Text>
-          {!!task.resident && <Text style={styles.copy}>{nameOf(task.resident)}</Text>}
-          <Text style={styles.small}>{task.status.replaceAll('_', ' ')}{task.dueAt ? ' · ' + new Date(task.dueAt).toLocaleString() : ''}</Text>
-          {task.type === 'CARE_TASK' && <Pressable disabled={busy} onPress={() => completeTask(task.id)}><Text style={styles.link}>Mark complete</Text></Pressable>}
-        </View>)}
-      </>}
+      {tab === 'Tasks' && <NurseDutyBoard duties={tasks} busy={busy || loading}
+        onUpdate={(id, status) => void updateTask(id, status)} onRefresh={() => void refresh()} />}
       {tab === 'Healthcare' && <NurseHealthcarePanel request={request} />}
       {tab === 'Record' && <>
         <Text style={styles.heading}>Record daily care</Text>

@@ -43,7 +43,7 @@ functional inventory. **Broken** is reserved for a reproduced failure.
 | NUR01 | Mobile tasks and daily care | Partial | `mobile/NurseCare.tsx` | Panel exists; mobile app entry point is not connected |
 | NUR02 | Medication outcomes | Partial | Healthcare routes and nurse healthcare panel | Live mobile workflow |
 | MGR01 | Separate nursing-manager workspace | Partial | `NursingManagerDashboard.tsx` currently shares the nurse role | Separate manager role and permissions require independent design and review |
-| MGR02 | Assign nurses and shifts | Missing | No dedicated manager assignment screen identified | Implement manager scheduling workflow |
+| MGR02 | Assign nurses and shifts | Partial | `NurseAssignments.tsx` and nursing assignment routes provide duty scheduling | Separate manager identity and live workflow remain incomplete |
 | MGR03 | Compliance, overdue tasks, incidents, assistance, reports | Partial | Nursing dashboard has tasks and handover views; incident and trend records exist | Add manager oversight reports and live verification |
 | RES01 | Resident profile, appointments, care and help | Partial | `mobile/App.tsx`, resident routes | Device walkthrough |
 | FAM01 | Family appointments and notifications | Partial | `mobile/FamilyCare.tsx`, notifications component | Family entry point and appointments UI remain incomplete |

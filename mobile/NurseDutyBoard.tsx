@@ -6,9 +6,10 @@ type Props = {
   busy: boolean;
   onUpdate: (id: string, status: 'IN_PROGRESS' | 'COMPLETED') => void;
   onRefresh: () => void;
+  onOpenResident: (id: string) => void;
 };
 
-export default function NurseDutyBoard({ duties, busy, onUpdate, onRefresh }: Props) {
+export default function NurseDutyBoard({ duties, busy, onUpdate, onRefresh, onOpenResident }: Props) {
   const groups = groupDuties(duties);
   return <View style={styles.page}>
     <View style={styles.row}><Text style={styles.heading}>Assigned duties</Text>
@@ -28,6 +29,8 @@ export default function NurseDutyBoard({ duties, busy, onUpdate, onRefresh }: Pr
         {!!duty.dueAt && <Text style={styles.copy}>Due {new Date(duty.dueAt).toLocaleString()}</Text>}
         {!!duty.details && <Text style={styles.copy}>{duty.details}</Text>}
         {duty.type === 'CARE_TASK' ? <View style={styles.actions}>
+          {duty.resident && <Pressable accessibilityRole="button" disabled={busy} style={styles.secondary}
+            onPress={() => onOpenResident(duty.resident!.id)}><Text style={styles.secondaryText}>Open resident care</Text></Pressable>}
           {duty.status === 'UPCOMING' && <Pressable accessibilityRole="button" disabled={busy}
             style={[styles.secondary, busy && styles.disabled]} onPress={() => onUpdate(duty.id, 'IN_PROGRESS')}>
             <Text style={styles.secondaryText}>Start duty</Text></Pressable>}

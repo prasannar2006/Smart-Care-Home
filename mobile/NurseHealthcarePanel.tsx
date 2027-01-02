@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { CareRequest } from './NurseCare';
 
@@ -15,7 +15,7 @@ const messageOf = (error: unknown) => error instanceof Error ? error.message : '
 const dateLabel = (date: string) => new Date(date).toLocaleString();
 const emptyVitals = { systolic: '', diastolic: '', pulse: '', temperature: '', oxygen: '', note: '' };
 
-export default function NurseHealthcarePanel({ request }: { request: CareRequest }) {
+export default function NurseHealthcarePanel({ request, preferredResidentId = '' }: { request: CareRequest; preferredResidentId?: string }) {
   const [residents, setResidents] = useState<Resident[]>([]);
   const [residentId, setResidentId] = useState('');
   const [section, setSection] = useState<Section>('Vitals');
@@ -29,26 +29,40 @@ export default function NurseHealthcarePanel({ request }: { request: CareRequest
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const latestLoad = useRef(0);
 
   useEffect(() => {
     let active = true;
     request<{ residents: Resident[] }>('/healthcare/residents').then(result => {
-      if (active) { setResidents(result.residents); setResidentId(result.residents[0]?.id || ''); }
+      if (active) {
+        setResidents(result.residents);
+        if (preferredResidentId && !result.residents.some(r => r.id === preferredResidentId)) {
+          setResidentId('');
+          setError('This resident is no longer in your assigned care list. Refresh your duties.');
+        } else {
+          setResidentId(preferredResidentId || result.residents[0]?.id || '');
+        }
+      }
     }).catch(e => { if (active) setError(messageOf(e)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [request]);
+  }, [request, preferredResidentId]);
 
   const load = useCallback(async () => {
     if (!residentId) return;
+    const current = ++latestLoad.current;
     setLoading(true); setHistory(null);
-    try { setHistory(await request<History>('/healthcare/residents/' + encodeURIComponent(residentId))); }
-    catch (e) { setError(messageOf(e)); }
-    finally { setLoading(false); }
+    try {
+      const result = await request<History>('/healthcare/residents/' + encodeURIComponent(residentId));
+      if (current === latestLoad.current) setHistory(result);
+    }
+    catch (e) { if (current === latestLoad.current) setError(messageOf(e)); }
+    finally { if (current === latestLoad.current) setLoading(false); }
   }, [request, residentId]);
   useEffect(() => { void load(); }, [load]);
 
   function selectResident(id: string) {
     if (busy || id === residentId) return;
+    ++latestLoad.current;
     setHistory(null); setResidentId(id); setVitals(emptyVitals); setNote(''); setEditingPlan('');
     setCategory(''); setDescription(''); setError(''); setNotice('');
   }

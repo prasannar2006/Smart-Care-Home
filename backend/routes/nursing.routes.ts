@@ -10,6 +10,74 @@ const router = Router();
 const nurseOnly = [authenticate, requireRole(Role.NURSE)];
 const fail = (res: Response, status: number, error: string) => res.status(status).json({ error });
 const residentCard = { select: { id: true, firstName: true, lastName: true, careNote: true, room: { select: { id: true, number: true, wing: true } } } } as const;
+const assignmentInclude = {
+  resident: residentCard,
+  assignedTo: { select: { id: true, name: true } },
+} as const;
+const assignmentInput = z.object({
+  nurseId: z.string().min(1),
+  residentId: z.string().min(1),
+  title: z.string().trim().min(1).max(120),
+  details: z.string().trim().max(2000).optional(),
+  shift: z.enum(["Day", "Evening", "Night"]),
+  dueAt: z.string().datetime({ offset: true }).transform(value => new Date(value)),
+});
+
+// The existing nursing workspace manages the care duty schedule.
+router.get("/assignments", ...nurseOnly, asyncRoute(async (_req, res) => {
+  const [nurses, residents, duties] = await Promise.all([
+    prisma.user.findMany({
+      where: { role: Role.NURSE, status: AccountStatus.ACTIVE },
+      select: { id: true, name: true }, orderBy: { name: "asc" },
+    }),
+    prisma.resident.findMany({
+      where: { status: ResidentStatus.ACTIVE },
+      select: { id: true, firstName: true, lastName: true, room: { select: { number: true } } },
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    }),
+    prisma.careTask.findMany({
+      where: { type: CareTaskType.CARE_TASK, assignedTo: { role: Role.NURSE } },
+      include: assignmentInclude, orderBy: { createdAt: "desc" }, take: 300,
+    }),
+  ]);
+  return res.json({ nurses, residents, duties });
+}));
+
+router.post("/assignments", ...nurseOnly, asyncRoute(async (req, res) => {
+  const parsed = assignmentInput.safeParse(req.body);
+  if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? "Check the duty details.");
+  const { nurseId, residentId, title, details, shift, dueAt } = parsed.data;
+  const [nurse, resident] = await Promise.all([
+    prisma.user.findFirst({ where: { id: nurseId, role: Role.NURSE, status: AccountStatus.ACTIVE }, select: { id: true } }),
+    prisma.resident.findFirst({ where: { id: residentId, status: ResidentStatus.ACTIVE }, select: { id: true } }),
+  ]);
+  if (!nurse || !resident) return fail(res, 404, "Choose an active nurse and resident.");
+  const duty = await prisma.careTask.create({
+    data: { type: CareTaskType.CARE_TASK, title, details, shift, dueAt, residentId, assignedToId: nurseId },
+    include: assignmentInclude,
+  });
+  await writeAudit((req as AuthRequest).user!.sub, "NURSING_DUTY_ASSIGNED", "CareTask", duty.id, "Nursing duty assigned.");
+  return res.status(201).json({ duty });
+}));
+
+router.patch("/assignments/:id", ...nurseOnly, asyncRoute(async (req, res) => {
+  const parsed = assignmentInput.safeParse(req.body);
+  if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? "Check the duty details.");
+  const { nurseId, residentId, title, details, shift, dueAt } = parsed.data;
+  const [nurse, resident, existing] = await Promise.all([
+    prisma.user.findFirst({ where: { id: nurseId, role: Role.NURSE, status: AccountStatus.ACTIVE }, select: { id: true } }),
+    prisma.resident.findFirst({ where: { id: residentId, status: ResidentStatus.ACTIVE }, select: { id: true } }),
+    prisma.careTask.findFirst({ where: { id: String(req.params.id), type: CareTaskType.CARE_TASK, status: CareTaskStatus.UPCOMING, assignedTo: { role: Role.NURSE } }, select: { id: true } }),
+  ]);
+  if (!nurse || !resident || !existing) return fail(res, 404, "Choose an upcoming duty, active nurse and resident.");
+  const duty = await prisma.careTask.update({
+    where: { id: existing.id, status: CareTaskStatus.UPCOMING },
+    data: { title, details: details || null, shift, dueAt, residentId, assignedToId: nurseId },
+    include: assignmentInclude,
+  });
+  await writeAudit((req as AuthRequest).user!.sub, "NURSING_DUTY_UPDATED", "CareTask", duty.id, "Nursing duty assignment updated.");
+  return res.json({ duty });
+}));
 
 router.get("/dashboard", ...nurseOnly, asyncRoute(async (req, res) => {
   const managerId = (req as AuthRequest).user!.sub;

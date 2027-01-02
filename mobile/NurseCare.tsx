@@ -32,6 +32,7 @@ export default function NurseCare({ request }: { request: CareRequest }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [help, setHelp] = useState<HelpRequest[]>([]);
   const [selected, setSelected] = useState('');
+  const [focusedResident, setFocusedResident] = useState('');
   const [entries, setEntries] = useState<CareEntry[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [shared, setShared] = useState(false);
@@ -56,6 +57,20 @@ export default function NurseCare({ request }: { request: CareRequest }) {
   useEffect(() => { void refresh(); }, [refresh]);
 
   useEffect(() => {
+    if (busy) return;
+    let active = true;
+    const timer = setInterval(() => {
+      void Promise.all([
+        request<Dashboard>('/nursing/dashboard'),
+        request<{ residents: Resident[] }>('/healthcare/residents'),
+      ]).then(([dashboard, assigned]) => {
+        if (active) { setTasks(dashboard.tasks); setResidents(assigned.residents); }
+      }).catch(() => { /* The refresh control reports connection errors on demand. */ });
+    }, 30000);
+    return () => { active = false; clearInterval(timer); };
+  }, [request, busy]);
+
+  useEffect(() => {
     let active = true;
     setEntries([]);
     if (!selected) { setEntryLoading(false); return () => { active = false; }; }
@@ -71,7 +86,10 @@ export default function NurseCare({ request }: { request: CareRequest }) {
     if (selected !== id) { setSelected(id); setForm(emptyForm); setShared(false); }
     setError(''); setMessage('');
   }
-  function goTo(next: Tab) { setTab(next); setError(''); setMessage(''); }
+  function goTo(next: Tab) { setFocusedResident(''); setTab(next); setError(''); setMessage(''); }
+  function openResidentCare(id: string) {
+    setFocusedResident(id); setTab('Healthcare'); setError(''); setMessage('');
+  }
 
   async function save() {
     setError(''); setMessage('');
@@ -134,6 +152,8 @@ export default function NurseCare({ request }: { request: CareRequest }) {
         {nextDuty ? <View style={styles.card}><Text style={styles.label}>{nextDuty.title}</Text>
           {!!nextDuty.resident && <Text style={styles.copy}>{nameOf(nextDuty.resident)}</Text>}
           <Text style={styles.small}>{nextDuty.dueAt ? new Date(nextDuty.dueAt).toLocaleString() : 'No due time'}{nextDuty.shift ? ' · ' + nextDuty.shift : ''}</Text>
+          {nextDuty.resident && <Pressable accessibilityRole="button" onPress={() => openResidentCare(nextDuty.resident!.id)}>
+            <Text style={styles.link}>Open resident care</Text></Pressable>}
         </View> : !loading && <Text style={styles.copy}>No open care duties assigned.</Text>}
         <View style={styles.row}><Text style={styles.section}>Assistance requests</Text><Pressable onPress={refresh}><Text style={styles.link}>Refresh</Text></Pressable></View>
         {!loading && !help.length && <Text style={styles.copy}>No open assistance requests.</Text>}
@@ -149,8 +169,9 @@ export default function NurseCare({ request }: { request: CareRequest }) {
         <Pressable style={styles.button} onPress={() => goTo('Healthcare')}><Text style={styles.buttonText}>Vitals, medication and care plans</Text></Pressable>
       </>}
       {tab === 'Tasks' && <NurseDutyBoard duties={tasks} busy={busy || loading}
-        onUpdate={(id, status) => void updateTask(id, status)} onRefresh={() => void refresh()} />}
-      {tab === 'Healthcare' && <NurseHealthcarePanel request={request} />}
+        onUpdate={(id, status) => void updateTask(id, status)} onRefresh={() => void refresh()}
+        onOpenResident={openResidentCare} />}
+      {tab === 'Healthcare' && <NurseHealthcarePanel key={focusedResident || 'all'} request={request} preferredResidentId={focusedResident} />}
       {tab === 'Record' && <>
         <Text style={styles.heading}>Record daily care</Text>
         <Text style={styles.label}>Select resident</Text>

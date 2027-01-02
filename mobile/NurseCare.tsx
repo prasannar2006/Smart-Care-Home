@@ -135,7 +135,7 @@ export default function NurseCare({ request }: { request: CareRequest }) {
   }
 
   return <View style={styles.screen}>
-    <View style={styles.header}><Text style={styles.brand}>♥  SMART CARE HOME</Text><Text style={styles.headerTitle}>Nursing workspace</Text></View>
+    <View style={styles.header}><Text style={styles.brand}>♥  SMART CARE HOME</Text><Text style={styles.headerTitle}>Nurse workspace</Text></View>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       {!!message && <Text accessibilityRole="alert" style={styles.notice}>{message}</Text>}

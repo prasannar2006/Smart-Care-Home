@@ -26,7 +26,7 @@ export default function NursingManagerDashboard({ user, onLogout }: { user: User
   const [updating, setUpdating] = useState<string | null>(null);
   const load = useCallback(async () => {
     try { setData(await request<NursingData>("/nursing/dashboard")); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load the nursing manager workspace."); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not load the nurse workspace."); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -37,7 +37,7 @@ export default function NursingManagerDashboard({ user, onLogout }: { user: User
     finally { setUpdating(null); }
   }
 
-  return <RoleWorkspaceShell name={user.name} role="Nursing manager" workspace="Nursing manager workspace" activeItem={page} navItems={navItems} onNavigate={item => setPage(item as NursingPage)} onLogout={onLogout}>
+  return <RoleWorkspaceShell name={user.name} role="Nurse" workspace="Nurse workspace" activeItem={page} navItems={navItems} onNavigate={item => setPage(item as NursingPage)} onLogout={onLogout}>
     <div className="role-page-heading"><div><div className="eyebrow">LAKSHMI, NEPAL · DAY SHIFT</div><h1>{page === "Shift overview" ? `Good morning, ${user.name.split(" ")[0]}.` : page}</h1><p>{page === "Shift overview" ? "Your shift is ready. Let’s make every moment count." : page === "Residents" ? "Residents currently receiving care in your home." : page === "Care tasks" ? "The care activities due during your shift." : page === "Team & roles" ? "Care staff available across the home." : "Prepare and review notes for the next shift."}</p></div><button className="secondary-button" onClick={load}><RefreshCw size={13} /> Refresh</button></div>
     {error && <div className="inline-error" role="alert">{error}</div>}
     {page === "Healthcare" && <HealthcareWorkspace role="NURSE" />}
